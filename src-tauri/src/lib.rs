@@ -991,6 +991,11 @@ pub fn run() {
                 eprintln!("Console+: tray setup: {error}");
             }
 
+            // Boxes left parked by an earlier run (a crash or restart) would be out of reach.
+            if std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE").is_some() {
+                tauri::async_runtime::spawn(platform::windows::release_parked());
+            }
+
             if !start_hidden {
                 tauri::async_runtime::spawn(async move {
                     let state = handle.state::<AppState>();

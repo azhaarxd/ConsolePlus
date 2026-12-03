@@ -51,8 +51,17 @@
 
   onMount(() => {
     if (!deck.desktopAppsLoaded) void deck.loadDesktopApps();
+  });
+
+  // Open windows change while Console+ is away: list them again whenever it comes back on
+  // screen or a box opens or closes.
+  $effect(() => {
+    if (!deck.windowRevealed) return;
+    void deck.appBoxes.length;
     api.desktop_windows().then((list) => { windows = list; }).catch(() => {});
   });
+
+  const LAYOUT_NAMES = { boxed: "In a box", full: "Full screen", left: "Snapped left", right: "Snapped right", desktop: "Desktop window" } as const;
 
   let view: HTMLDivElement;
 
@@ -114,7 +123,7 @@
                 use:focusable={{ id: `app-box-${item.box.unit}`, scope: "main", zone: "apps", row: 1, col, onSelect: () => openBox(item.box) }}
               >
                 <strong>{item.box.name}</strong>
-                <span>{item.box.layout === "desktop" ? "Desktop window" : item.box.layout === "full" ? "Full screen" : "In a box"}</span>
+                <span>{LAYOUT_NAMES[item.box.layout]}</span>
               </button>
             {:else}
               <button

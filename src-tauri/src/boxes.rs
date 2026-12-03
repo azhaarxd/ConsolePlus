@@ -283,25 +283,12 @@ pub async fn on_shell_hidden(app: &AppHandle) {
         list.clone()
     };
     emit_view(app);
-    let Some(workspace) = active_workspace().await else {
+    let Some(workspace) = windows::active_workspace().await else {
         return;
     };
     for address in entries.into_iter().filter_map(|entry| entry.address) {
         let _ = windows::place(&address, &workspace, Placement::Released).await;
     }
-}
-
-async fn active_workspace() -> Option<String> {
-    #[derive(Deserialize)]
-    struct Workspace {
-        name: String,
-    }
-    let out = system::output("hyprctl", &["-j", "activeworkspace"])
-        .await
-        .ok()?;
-    serde_json::from_slice::<Workspace>(&out.stdout)
-        .ok()
-        .map(|workspace| workspace.name)
 }
 
 /// PS pressed while a box has focus: raise the shell over it and open the box menu.

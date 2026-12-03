@@ -1,4 +1,7 @@
 //! Placing app windows with Hyprland: the boxes Console+ shows desktop apps in.
+//!
+//! In Hyprland's Lua API `float` and `pin` take `on`/`off`; any other action, `set` and
+//! `unset` included, is silently a toggle. `fullscreen` takes `set`/`unset`.
 
 use crate::{
     compositor::valid_hypr_address,
@@ -142,6 +145,38 @@ pub async fn park(address: &str) {
     .await;
 }
 
+/// Returns windows parked by an earlier run of Console+ to the visible workspace as ordinary
+/// windows. A new run has no boxes, so anything still parked would be out of reach.
+pub async fn release_parked() {
+    let Ok(list) = clients().await else {
+        return;
+    };
+    let parked: Vec<String> = list
+        .into_iter()
+        .filter(|client| client.workspace.name == PARKING)
+        .map(|client| client.address)
+        .collect();
+    if parked.is_empty() {
+        return;
+    }
+    let Some(workspace) = active_workspace().await else {
+        return;
+    };
+    for address in parked {
+        let _ = place(&address, &workspace, Placement::Released).await;
+    }
+}
+
+/// The name of the workspace the user is looking at.
+pub async fn active_workspace() -> Option<String> {
+    let out = system::output("hyprctl", &["-j", "activeworkspace"])
+        .await
+        .ok()?;
+    serde_json::from_slice::<Workspace>(&out.stdout)
+        .ok()
+        .map(|workspace| workspace.name)
+}
+
 /// Runs Lua through `hyprctl eval`, or, on a hyprlang configuration, the legacy dispatches.
 async fn eval_or(lua: &str, fallback: &[Vec<String>]) {
     let out = system::output("hyprctl", &["eval", lua]).await;
@@ -178,7 +213,7 @@ fn placement_lua(address: &str, workspace: &str, placement: &Placement) -> Strin
         Placement::Frame(rect) => {
             steps.push(format!(r#"hl.dsp.window.fullscreen({{ mode = "fullscreen", action = "unset", window = "{sel}" }})"#));
             steps.push(format!(
-                r#"hl.dsp.window.float({{ action = "set", window = "{sel}" }})"#
+                r#"hl.dsp.window.float({{ action = "on", window = "{sel}" }})"#
             ));
             steps.push(format!(
                 r#"hl.dsp.window.resize({{ x = {}, y = {}, relative = false, window = "{sel}" }})"#,
@@ -195,7 +230,7 @@ fn placement_lua(address: &str, workspace: &str, placement: &Placement) -> Strin
         Placement::Released => {
             steps.push(format!(r#"hl.dsp.window.fullscreen({{ mode = "fullscreen", action = "unset", window = "{sel}" }})"#));
             steps.push(format!(
-                r#"hl.dsp.window.float({{ action = "unset", window = "{sel}" }})"#
+                r#"hl.dsp.window.float({{ action = "off", window = "{sel}" }})"#
             ));
         }
     }
@@ -279,7 +314,7 @@ mod tests {
         let full = placement_lua("0xabc", "3", &Placement::Fullscreen);
         assert!(full.contains(r#"action = "set""#) && !full.contains("resize"));
         let released = placement_lua("0xabc", "3", &Placement::Released);
-        assert!(released.contains(r#"hl.dsp.window.float({ action = "unset""#));
+        assert!(released.contains(r#"hl.dsp.window.float({ action = "off""#));
         let odd = placement_lua("0xabc", "name:\"); os.exit()", &Placement::Fullscreen);
         assert!(odd.contains(r#"workspace = "name:); os.exit()""#));
     }
