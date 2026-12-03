@@ -103,6 +103,6 @@
 
   .glyph.is-active {
     transform: scale3d(1.16, 1.16, 1);
-    color: #ffffff;
+    color: var(--fg);
   }
 </style>

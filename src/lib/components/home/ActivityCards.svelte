@@ -257,7 +257,7 @@
     height: 44px;
     border-radius: 10px;
     object-fit: cover;
-    border: 1px solid rgba(255, 255, 255, 0.16);
+    border: 1px solid rgb(var(--fg-rgb) / 0.16);
   }
 
   .hub-chip-text {
@@ -269,7 +269,7 @@
   .hub-chip-text strong {
     font-size: 18px;
     font-weight: 500;
-    color: #ffffff;
+    color: var(--fg);
   }
 
   .hub-chip-text span {
@@ -300,7 +300,7 @@
     overflow: hidden;
     background: #171a22;
     border: 1px solid var(--border-subtle);
-    box-shadow: 0 22px 48px rgba(0, 0, 0, 0.68);
+    box-shadow: 0 22px 48px rgb(var(--shade-rgb) / 0.68);
   }
 
   .card-surface.is-tonal-blue {
@@ -355,7 +355,7 @@
     width: 30px;
     height: 30px;
     border-radius: 50%;
-    background: rgba(255, 255, 255, 0.92);
+    background: rgb(var(--fg-rgb) / 0.92);
     color: #0b0d12;
     display: inline-flex;
     align-items: center;
@@ -372,7 +372,7 @@
   .card-caption {
     font-size: 15.5px;
     font-weight: 500;
-    color: #ffffff;
+    color: var(--fg);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -381,7 +381,7 @@
   .card-big-stat {
     font-size: 30px;
     font-weight: 300;
-    color: #ffffff;
+    color: var(--fg);
     font-variant-numeric: tabular-nums;
   }
 
@@ -389,15 +389,15 @@
     margin-top: 6px;
     width: 100%;
     height: 4px;
-    border-radius: 999px;
-    background: rgba(255, 255, 255, 0.16);
+    border-radius: var(--radius-pill);
+    background: rgb(var(--fg-rgb) / 0.16);
     overflow: hidden;
   }
 
   .mini-fill {
     width: 100%;
     height: 100%;
-    background: #ffffff;
+    background: var(--fg);
     transform-origin: left center;
   }
 

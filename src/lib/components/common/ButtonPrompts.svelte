@@ -62,9 +62,9 @@
     align-items: center;
     gap: 20px;
     padding: 8px 16px;
-    border-radius: 999px;
+    border-radius: var(--radius-pill);
     background: rgba(8, 12, 24, 0.62);
-    border: 1px solid rgba(255, 255, 255, 0.1);
+    border: 1px solid rgb(var(--fg-rgb) / 0.1);
     backdrop-filter: blur(16px);
     pointer-events: none;
   }

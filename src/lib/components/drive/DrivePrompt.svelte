@@ -63,10 +63,10 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    color: #ffffff;
+    color: var(--fg);
     background:
       radial-gradient(ellipse 70% 55% at 50% 62%, rgba(24, 58, 128, 0.55), transparent 70%),
-      radial-gradient(ellipse 120% 90% at 50% 40%, rgba(6, 10, 22, 0.94), rgba(0, 0, 0, 0.98));
+      radial-gradient(ellipse 120% 90% at 50% 40%, rgba(6, 10, 22, 0.94), rgb(var(--shade-rgb) / 0.98));
     backdrop-filter: blur(18px);
   }
 
@@ -116,21 +116,21 @@
     border-radius: 28px;
     font-size: 22px;
     font-weight: 400;
-    background: rgba(255, 255, 255, 0.07);
-    border: 1px solid rgba(255, 255, 255, 0.1);
+    background: rgb(var(--fg-rgb) / 0.07);
+    border: 1px solid rgb(var(--fg-rgb) / 0.1);
     transition: background 300ms ease, color 300ms ease;
   }
 
   .status.connected {
     color: #0b1020;
-    background: #ffffff;
+    background: var(--fg);
   }
 
   .spinner {
     width: 20px;
     height: 20px;
     border-radius: 50%;
-    border: 2.5px solid rgba(255, 255, 255, 0.22);
+    border: 2.5px solid rgb(var(--fg-rgb) / 0.22);
     border-top-color: #ffffff;
     animation: spin 900ms linear infinite;
   }
@@ -141,7 +141,7 @@
     gap: 12px;
     font-size: 22px;
     font-weight: 300;
-    color: rgba(255, 255, 255, 0.85);
+    color: rgb(var(--fg-rgb) / 0.85);
     cursor: pointer;
   }
 

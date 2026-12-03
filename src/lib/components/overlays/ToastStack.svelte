@@ -103,7 +103,7 @@
     border-radius: 14px;
     background: var(--bg-sheet);
     border: 1px solid var(--border-subtle);
-    box-shadow: 0 22px 52px rgba(0, 0, 0, 0.76);
+    box-shadow: 0 22px 52px rgb(var(--shade-rgb) / 0.76);
     backdrop-filter: blur(26px);
     display: flex;
     flex-direction: column;
@@ -122,11 +122,11 @@
     width: 36px;
     height: 36px;
     border-radius: 50%;
-    background: rgba(255, 255, 255, 0.08);
+    background: rgb(var(--fg-rgb) / 0.08);
     display: flex;
     align-items: center;
     justify-content: center;
-    color: #ffffff;
+    color: var(--fg);
     flex-shrink: 0;
   }
 
@@ -141,7 +141,7 @@
   .toast-title {
     font-size: 14.5px;
     font-weight: 500;
-    color: #ffffff;
+    color: var(--fg);
   }
 
   .toast-sub {
@@ -165,20 +165,20 @@
   .toast-btn {
     flex: 1;
     height: 36px;
-    border-radius: 999px;
-    background: rgba(255, 255, 255, 0.1);
+    border-radius: var(--radius-pill);
+    background: rgb(var(--fg-rgb) / 0.1);
     display: inline-flex;
     align-items: center;
     justify-content: center;
     gap: 7px;
     font-size: 12.5px;
     font-weight: 500;
-    color: #ffffff;
+    color: var(--fg);
     cursor: pointer;
   }
 
   .toast-btn.is-primary {
-    background: rgba(255, 255, 255, 0.22);
+    background: rgb(var(--fg-rgb) / 0.22);
   }
 
   @keyframes psToastSlide {

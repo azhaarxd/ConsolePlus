@@ -164,8 +164,8 @@
     border-radius: 24px;
     overflow: hidden;
     background: #14171f;
-    border: 1px solid rgba(255, 255, 255, 0.14);
-    box-shadow: 0 20px 44px rgba(0, 0, 0, 0.68);
+    border: 1px solid rgb(var(--fg-rgb) / 0.14);
+    box-shadow: 0 20px 44px rgb(var(--shade-rgb) / 0.68);
   }
 
   .media-icon {
@@ -191,8 +191,8 @@
     white-space: nowrap;
     font-size: 30px;
     font-weight: 300;
-    color: rgba(255, 255, 255, 0.96);
-    text-shadow: 0 2px 16px rgba(0, 0, 0, 0.95);
+    color: rgb(var(--fg-rgb) / 0.96);
+    text-shadow: 0 2px 16px rgb(var(--shade-rgb) / 0.95);
     opacity: 0;
     transform: translate3d(-8px, 4px, 0);
     transition:
@@ -234,29 +234,29 @@
     font-size: 46px;
     font-weight: 300;
     letter-spacing: -0.02em;
-    color: #ffffff;
+    color: var(--fg);
   }
 
 
   .open-pill {
     width: 282px;
     height: 54px;
-    border-radius: 999px;
+    border-radius: var(--radius-pill);
     background: rgba(32, 35, 42, 0.82);
-    border: 1px solid rgba(255, 255, 255, 0.12);
+    border: 1px solid rgb(var(--fg-rgb) / 0.12);
     backdrop-filter: blur(24px);
-    color: #ffffff;
+    color: var(--fg);
     font-size: 18.5px;
     font-weight: 600;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    box-shadow: 0 14px 34px rgba(0, 0, 0, 0.48);
+    box-shadow: 0 14px 34px rgb(var(--shade-rgb) / 0.48);
     cursor: pointer;
   }
 
   .open-pill:global([data-focused="true"]) {
-    background: rgba(255, 255, 255, 0.24);
+    background: rgb(var(--fg-rgb) / 0.24);
   }
 
   .hero-right {

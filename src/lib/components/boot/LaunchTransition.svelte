@@ -70,7 +70,7 @@
   .shade {
     position: absolute;
     inset: 0;
-    background: radial-gradient(ellipse 70% 62% at 50% 50%, rgba(0, 0, 0, 0.22), rgba(0, 0, 0, 0.68));
+    background: radial-gradient(ellipse 70% 62% at 50% 50%, rgb(var(--shade-rgb) / 0.22), rgb(var(--shade-rgb) / 0.68));
   }
 
   .identity {
@@ -88,7 +88,7 @@
     width: auto;
     height: auto;
     object-fit: contain;
-    filter: drop-shadow(0 10px 34px rgba(0, 0, 0, 0.7));
+    filter: drop-shadow(0 10px 34px rgb(var(--shade-rgb) / 0.7));
   }
 
   .title {
@@ -99,8 +99,8 @@
     letter-spacing: -0.01em;
     line-height: 1.08;
     text-align: center;
-    color: #ffffff;
-    text-shadow: 0 6px 30px rgba(0, 0, 0, 0.8);
+    color: var(--fg);
+    text-shadow: 0 6px 30px rgb(var(--shade-rgb) / 0.8);
   }
 
   /* Then everything fades to black and holds there until the game opens. */
@@ -123,8 +123,8 @@
     padding: 0 46px 0 6px;
     border-radius: 26px;
     background: rgba(8, 12, 22, 0.72);
-    border: 1px solid rgba(255, 255, 255, 0.09);
-    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+    border: 1px solid rgb(var(--fg-rgb) / 0.09);
+    box-shadow: 0 24px 60px rgb(var(--shade-rgb) / 0.45);
     backdrop-filter: blur(22px);
     opacity: 0;
     animation: notice-in 600ms cubic-bezier(0.16, 1, 0.3, 1) 450ms forwards;
@@ -139,7 +139,7 @@
     display: flex;
     flex-direction: column;
     gap: 10px;
-    color: #ffffff;
+    color: var(--fg);
   }
 
   .drive-copy strong {

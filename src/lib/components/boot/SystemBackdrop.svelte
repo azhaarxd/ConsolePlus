@@ -117,7 +117,7 @@
   }
 
   .vignette {
-    background: radial-gradient(ellipse 85% 80% at 50% 50%, transparent 55%, rgba(0, 0, 0, 0.75) 100%);
+    background: radial-gradient(ellipse 85% 80% at 50% 50%, transparent 55%, rgb(var(--shade-rgb) / 0.75) 100%);
     transition: opacity 760ms ease-in-out;
   }
 

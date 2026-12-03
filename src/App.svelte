@@ -338,9 +338,9 @@
     animation: notify-in 260ms var(--ease-ps-expo);
     border-radius: 14px;
     background: rgba(22, 25, 33, 0.94);
-    border: 1px solid rgba(255, 255, 255, 0.16);
+    border: 1px solid rgb(var(--fg-rgb) / 0.16);
     backdrop-filter: blur(24px);
-    box-shadow: 0 18px 44px rgba(0, 0, 0, 0.72);
+    box-shadow: 0 18px 44px rgb(var(--shade-rgb) / 0.72);
     pointer-events: none;
   }
   .connection-notice.is-left {

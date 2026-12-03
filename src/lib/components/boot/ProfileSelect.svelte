@@ -152,7 +152,7 @@
   .player-indicator svg { width: 42px; height: 30px; }
   .options { position: absolute; top: calc(var(--profile-center-y) + 232px); left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 9px; font-size: 23px; font-weight: 500; cursor: pointer; animation: appear 360ms 760ms ease both; }
   .options i { font: 700 30px/23px sans-serif; color: #3d3a40; background: #bcbac0; border-radius: 5px; width: 32px; height: 25px; }
-  .login-power { position: absolute; bottom: 29px; left: 50%; margin-left: -36px; width: 72px; height: 72px; display: grid; place-items: center; border-radius: 50%; background: #ffffff12; cursor: pointer; animation: appear 400ms 690ms ease both; }
+  .login-power { position: absolute; bottom: 29px; left: 50%; margin-left: -36px; width: 72px; height: 72px; display: grid; place-items: center; border-radius: 50%; background: rgb(var(--fg-rgb) / 0.0706); cursor: pointer; animation: appear 400ms 690ms ease both; }
   .login-power:global([data-focused="true"]) { outline: 3px solid #cac9d1; outline-offset: 4px; }
   .login-power svg { width: 46px; height: 46px; }
   .select-hint { position: absolute; right: 44px; bottom: 36px; display: flex; align-items: center; gap: 8px; font-size: 23px; font-weight: 500; animation: appear 350ms 780ms ease both; }

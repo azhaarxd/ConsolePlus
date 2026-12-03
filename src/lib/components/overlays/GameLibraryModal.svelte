@@ -244,15 +244,15 @@
   .lib-tab {
     padding: 6px 14px;
     margin: 0 -14px;
-    border-radius: 999px;
+    border-radius: var(--radius-pill);
     font-size: 30px;
     font-weight: 300;
-    color: rgba(255, 255, 255, 0.54);
+    color: rgb(var(--fg-rgb) / 0.54);
     cursor: pointer;
   }
 
   .lib-tab.is-selected {
-    color: #ffffff;
+    color: var(--fg);
     font-weight: 600;
   }
 
@@ -265,17 +265,17 @@
   .sort-pill {
     height: 38px;
     padding: 0 16px;
-    border-radius: 999px;
+    border-radius: var(--radius-pill);
     background: var(--bg-pill-rest);
     border: 1px solid var(--border-subtle);
     font-size: 20px;
     font-weight: 500;
-    color: #ffffff;
+    color: var(--fg);
     cursor: pointer;
   }
 
   .sort-pill.is-add {
-    background: rgba(0, 112, 209, 0.35);
+    background: rgb(var(--accent-rgb) / 0.35);
     border-color: rgba(0, 168, 255, 0.4);
   }
 
@@ -319,7 +319,7 @@
     overflow: hidden;
     background: #171a22;
     border: 1px solid var(--border-subtle);
-    box-shadow: 0 18px 36px rgba(0, 0, 0, 0.58);
+    box-shadow: 0 18px 36px rgb(var(--shade-rgb) / 0.58);
   }
 
   .poster-art img {
@@ -345,7 +345,7 @@
     padding: 2px 6px;
     border-radius: 4px;
     background: rgba(8, 10, 15, 0.78);
-    border: 1px solid rgba(255, 255, 255, 0.45);
+    border: 1px solid rgb(var(--fg-rgb) / 0.45);
     font-size: 10px;
     font-weight: 700;
     letter-spacing: 0.06em;
@@ -370,7 +370,7 @@
     width: 100%;
     font-size: 14.5px;
     font-weight: 500;
-    color: #ffffff;
+    color: var(--fg);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;

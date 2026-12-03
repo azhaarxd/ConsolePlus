@@ -265,9 +265,9 @@
     width: 1040px;
     height: 76px;
     padding: 0 24px;
-    border-radius: 999px;
-    background: rgba(255, 255, 255, 0.09);
-    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: var(--radius-pill);
+    background: rgb(var(--fg-rgb) / 0.09);
+    border: 1px solid rgb(var(--fg-rgb) / 0.16);
     display: flex;
     align-items: center;
     gap: 14px;
@@ -302,7 +302,7 @@
     border-radius: 20px;
     overflow: hidden;
     background: #121724;
-    border: 1px solid rgba(255, 255, 255, 0.12);
+    border: 1px solid rgb(var(--fg-rgb) / 0.12);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -345,8 +345,8 @@
     padding: 18px 22px;
     border-radius: 14px;
     background: rgba(25, 28, 36, 0.95);
-    border: 1px solid rgba(255, 255, 255, 0.11);
-    box-shadow: 0 26px 58px rgba(0, 0, 0, 0.72);
+    border: 1px solid rgb(var(--fg-rgb) / 0.11);
+    box-shadow: 0 26px 58px rgb(var(--shade-rgb) / 0.72);
     display: flex;
     flex-direction: column;
     gap: 8px;
@@ -362,7 +362,7 @@
   .osk-key {
     height: 46px;
     border-radius: 8px;
-    background: rgba(255, 255, 255, 0.06);
+    background: rgb(var(--fg-rgb) / 0.06);
     font-size: 17px;
     font-weight: 400;
     color: #f8fafc;
@@ -373,7 +373,7 @@
   }
 
   .osk-key:global([data-focused="true"]) {
-    background: rgba(255, 255, 255, 0.18);
+    background: rgb(var(--fg-rgb) / 0.18);
   }
 
   .osk-action-row {
@@ -386,7 +386,7 @@
   .osk-action-key {
     height: 44px;
     border-radius: 8px;
-    background: rgba(255, 255, 255, 0.08);
+    background: rgb(var(--fg-rgb) / 0.08);
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -397,7 +397,7 @@
   }
 
   .osk-action-key.is-done {
-    background: rgba(255, 255, 255, 0.22);
+    background: rgb(var(--fg-rgb) / 0.22);
     font-weight: 500;
   }
 

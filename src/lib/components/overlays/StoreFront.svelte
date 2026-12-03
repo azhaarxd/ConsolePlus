@@ -83,7 +83,7 @@
   time { font-size: 32px; font-weight: 300; }
   nav { position: relative; display: flex; gap: 29px; margin: 0 var(--safe-x); }
   nav button { --focus-radius: 6px; font-size: 28px; font-weight: 300; padding: 5px 12px; color: #c2c4ce; cursor: pointer; }
-  nav .current { color: white; font-weight: 500; }
+  nav .current { color: var(--fg); font-weight: 500; }
   .store-copy, .empty { position: absolute; left: var(--focal-x); bottom: 360px; }
   .store-copy p, .empty p { font-size: 26px; font-weight: 300; color: #d1d3dd; }
   h2 { margin: 9px 0 20px; font-size: 59px; font-weight: 300; }

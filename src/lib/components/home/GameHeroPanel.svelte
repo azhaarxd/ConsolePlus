@@ -293,7 +293,7 @@
     font-size: 11.5px;
     font-weight: 600;
     letter-spacing: 0.16em;
-    color: rgba(255, 255, 255, 0.72);
+    color: rgb(var(--fg-rgb) / 0.72);
   }
 
   .game-logo {
@@ -302,7 +302,7 @@
     max-width: 670px;
     object-fit: contain;
     object-position: left bottom;
-    filter: drop-shadow(0 8px 26px rgba(0, 0, 0, 0.76));
+    filter: drop-shadow(0 8px 26px rgb(var(--shade-rgb) / 0.76));
   }
 
   .game-title {
@@ -310,16 +310,16 @@
     font-weight: 300;
     letter-spacing: -0.02em;
     line-height: 1.08;
-    color: #ffffff;
-    text-shadow: 0 4px 24px rgba(0, 0, 0, 0.8);
+    color: var(--fg);
+    text-shadow: 0 4px 24px rgb(var(--shade-rgb) / 0.8);
   }
 
   .game-tagline {
     font-size: 28px;
     font-weight: 300;
     letter-spacing: 0.004em;
-    color: rgba(255, 255, 255, 0.86);
-    text-shadow: 0 2px 14px rgba(0, 0, 0, 0.88);
+    color: rgb(var(--fg-rgb) / 0.86);
+    text-shadow: 0 2px 14px rgb(var(--shade-rgb) / 0.88);
   }
 
   .cta-row {
@@ -331,27 +331,27 @@
   .play-pill {
     width: 282px;
     height: 65px;
-    border-radius: 999px;
+    border-radius: var(--radius-pill);
     background: rgba(32, 35, 42, 0.82);
-    border: 1px solid rgba(255, 255, 255, 0.12);
+    border: 1px solid rgb(var(--fg-rgb) / 0.12);
     backdrop-filter: blur(24px);
-    color: #ffffff;
+    color: var(--fg);
     font-size: 25px;
     font-weight: 600;
     letter-spacing: 0.005em;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    box-shadow: 0 14px 34px rgba(0, 0, 0, 0.48);
+    box-shadow: 0 14px 34px rgb(var(--shade-rgb) / 0.48);
     cursor: pointer;
   }
 
   .play-pill:global([data-focused="true"]) {
-    background: rgba(255, 255, 255, 0.24);
+    background: rgb(var(--fg-rgb) / 0.24);
   }
 
   .play-pill.is-running {
-    background: rgba(0, 112, 209, 0.36);
+    background: rgb(var(--accent-rgb) / 0.36);
   }
 
   .more-circle {
@@ -359,18 +359,18 @@
     height: 65px;
     border-radius: 50%;
     background: rgba(32, 35, 42, 0.82);
-    border: 1px solid rgba(255, 255, 255, 0.12);
+    border: 1px solid rgb(var(--fg-rgb) / 0.12);
     backdrop-filter: blur(24px);
-    color: #ffffff;
+    color: var(--fg);
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    box-shadow: 0 14px 34px rgba(0, 0, 0, 0.48);
+    box-shadow: 0 14px 34px rgb(var(--shade-rgb) / 0.48);
     cursor: pointer;
   }
 
   .more-circle:global([data-focused="true"]) {
-    background: rgba(255, 255, 255, 0.24);
+    background: rgb(var(--fg-rgb) / 0.24);
   }
 
   /* Authentic PS5 Bottom-Right Interactive Progress & Trophy Widget */
@@ -381,7 +381,7 @@
     padding: 12px 22px;
     border-radius: 14px;
     background: rgba(22, 24, 31, 0.72);
-    border: 1px solid rgba(255, 255, 255, 0.1);
+    border: 1px solid rgb(var(--fg-rgb) / 0.1);
     backdrop-filter: blur(22px);
     text-align: left;
     cursor: pointer;
@@ -407,14 +407,14 @@
   .tel-val {
     font-size: 23px;
     font-weight: 300;
-    color: #ffffff;
+    color: var(--fg);
     font-variant-numeric: tabular-nums;
   }
 
   .telemetry-divider {
     width: 1px;
     height: 30px;
-    background: rgba(255, 255, 255, 0.12);
+    background: rgb(var(--fg-rgb) / 0.12);
   }
 
   .trophy-mini-counts {
@@ -443,7 +443,7 @@
   .earned-fraction strong {
     font-size: 16px;
     font-weight: 500;
-    color: #ffffff;
+    color: var(--fg);
     font-variant-numeric: tabular-nums;
   }
 
@@ -456,7 +456,7 @@
     position: absolute;
     left: calc(var(--focal-x) + 130px);
     bottom: 26px;
-    color: rgba(255, 255, 255, 0.48);
+    color: rgb(var(--fg-rgb) / 0.48);
     opacity: 0;
     transform: translate3d(0, -4px, 0);
     transition:

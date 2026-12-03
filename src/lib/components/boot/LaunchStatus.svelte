@@ -43,13 +43,13 @@
     padding: 0.8rem 1.2rem;
     border-radius: 0.75rem;
     background: #101725ee;
-    color: white;
+    color: var(--fg);
   }
 
   button {
     padding: 0.5rem 1rem;
     border-radius: 1rem;
-    background: white;
+    background: var(--fg);
     color: #101725;
     white-space: nowrap;
   }
