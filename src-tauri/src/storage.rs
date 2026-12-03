@@ -82,21 +82,7 @@ fn initialize(path: &Path) -> Result<()> {
     let mut db = connect(path)?;
     db.pragma_update(None, "journal_mode", "WAL")?;
     let tx = db.transaction()?;
-    tx.execute_batch(
-        "
-        CREATE TABLE IF NOT EXISTS games (
-            id TEXT PRIMARY KEY, data TEXT NOT NULL, fetched_art TEXT NOT NULL DEFAULT '{}',
-            base_ms INTEGER NOT NULL DEFAULT 0
-        );
-        CREATE TABLE IF NOT EXISTS sessions (
-            id TEXT PRIMARY KEY, game_id TEXT NOT NULL REFERENCES games(id) ON DELETE CASCADE,
-            started_at TEXT NOT NULL, ended_at TEXT NOT NULL, elapsed_ms INTEGER NOT NULL
-        );
-        CREATE INDEX IF NOT EXISTS sessions_game ON sessions(game_id);
-        CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, data TEXT NOT NULL);
-        CREATE TABLE IF NOT EXISTS removed_seeds (id TEXT PRIMARY KEY);
-    ",
-    )?;
+    migrate(&tx)?;
     let gow = NewGame {
         title: "God of War III Remastered".into(),
         source: Source::Custom,
@@ -119,6 +105,48 @@ fn initialize(path: &Path) -> Result<()> {
     migrate_gow_launch_command(&tx)?;
     tx.commit()?;
     Ok(())
+}
+
+/// Schema changes in order. `PRAGMA user_version` records how many have run.
+/// Only ever append: a released step must never be edited or reordered.
+const MIGRATIONS: &[&str] = &[
+    // 1: the schema PlayDeck created. `IF NOT EXISTS` lets databases from before
+    // versioning (user_version 0) adopt it without changes.
+    "
+    CREATE TABLE IF NOT EXISTS games (
+        id TEXT PRIMARY KEY, data TEXT NOT NULL, fetched_art TEXT NOT NULL DEFAULT '{}',
+        base_ms INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE TABLE IF NOT EXISTS sessions (
+        id TEXT PRIMARY KEY, game_id TEXT NOT NULL REFERENCES games(id) ON DELETE CASCADE,
+        started_at TEXT NOT NULL, ended_at TEXT NOT NULL, elapsed_ms INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS sessions_game ON sessions(game_id);
+    CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, data TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS removed_seeds (id TEXT PRIMARY KEY);
+    ",
+];
+
+/// Brings the schema up to date inside the caller's transaction, so a failed step leaves
+/// the database as it was. Returns the schema version now in place.
+fn migrate(db: &Connection) -> Result<usize> {
+    run_migrations(db, MIGRATIONS)
+}
+
+fn run_migrations(db: &Connection, steps: &[&str]) -> Result<usize> {
+    let current: i64 = db.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    let current = usize::try_from(current).unwrap_or(usize::MAX);
+    if current > steps.len() {
+        return Err(DeckError::new(
+            "databaseNewer",
+            "A newer version of Console+ has updated this library. Update Console+ to open it.",
+        ));
+    }
+    for (index, step) in steps.iter().enumerate().skip(current) {
+        db.execute_batch(step)?;
+        db.pragma_update(None, "user_version", index as i64 + 1)?;
+    }
+    Ok(steps.len())
 }
 
 fn migrate_gow_launch_command(db: &Connection) -> Result<()> {
@@ -336,6 +364,78 @@ mod tests {
         initialize(&path)?;
         let db = connect(&path)?;
         assert_eq!(game(&db, GOW_ID)?.0.data.launch_cmd, "/custom/gow3-launch");
+        Ok(())
+    }
+
+    fn user_version(db: &Connection) -> i64 {
+        db.query_row("PRAGMA user_version", [], |row| row.get(0))
+            .unwrap()
+    }
+
+    #[test]
+    fn versions_new_and_unversioned_databases() -> Result<()> {
+        let tmp = tempfile::tempdir()?;
+        let path = tmp.path().join("fresh.db");
+        initialize(&path)?;
+        assert_eq!(user_version(&connect(&path)?), MIGRATIONS.len() as i64);
+
+        // A PlayDeck database: the version-1 tables with data, but user_version 0.
+        let path = tmp.path().join("legacy.db");
+        let db = connect(&path)?;
+        db.execute_batch(MIGRATIONS[0])?;
+        db.execute(
+            "INSERT INTO games (id, data, base_ms) VALUES ('kept', ?1, 42)",
+            [serde_json::to_string(&NewGame {
+                title: "Kept".into(),
+                source: Source::Custom,
+                launch_cmd: "true".into(),
+                working_dir: None,
+                env: None,
+                use_gamescope: false,
+                gamescope_args: None,
+                art: Art::default(),
+                last_played: None,
+            })?],
+        )?;
+        drop(db);
+        initialize(&path)?;
+        let db = connect(&path)?;
+        assert_eq!(user_version(&db), MIGRATIONS.len() as i64);
+        assert_eq!(game(&db, "kept")?.0.data.title, "Kept");
+        Ok(())
+    }
+
+    #[test]
+    fn applies_only_pending_steps_and_rolls_back_a_failed_one() -> Result<()> {
+        let mut db = Connection::open_in_memory()?;
+        let steps = [
+            "CREATE TABLE a (x INTEGER);",
+            "INSERT INTO a VALUES (1);",
+        ];
+        let tx = db.transaction()?;
+        assert_eq!(run_migrations(&tx, &steps[..1])?, 1);
+        tx.commit()?;
+        let tx = db.transaction()?;
+        assert_eq!(run_migrations(&tx, &steps)?, 2);
+        tx.commit()?;
+        // Running again changes nothing.
+        let tx = db.transaction()?;
+        run_migrations(&tx, &steps)?;
+        tx.commit()?;
+        let rows: i64 = db.query_row("SELECT COUNT(*) FROM a", [], |row| row.get(0))?;
+        assert_eq!(rows, 1);
+
+        let broken = [steps[0], steps[1], "INSERT INTO a VALUES (2); INSERT INTO missing VALUES (3);"];
+        let tx = db.transaction()?;
+        assert!(run_migrations(&tx, &broken).is_err());
+        drop(tx);
+        assert_eq!(user_version(&db), 2);
+        let rows: i64 = db.query_row("SELECT COUNT(*) FROM a", [], |row| row.get(0))?;
+        assert_eq!(rows, 1);
+
+        let tx = db.transaction()?;
+        let error = run_migrations(&tx, &steps[..1]).unwrap_err();
+        assert_eq!(error.code, "databaseNewer");
         Ok(())
     }
 

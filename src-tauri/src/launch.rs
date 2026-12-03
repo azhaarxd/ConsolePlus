@@ -1,5 +1,6 @@
 use crate::{
     model::{DeckError, Game, GameEvent, MediaApp, Result, Source},
+    platform::tracking::{self as follow, Tracking},
     storage, system, AppState,
 };
 use chrono::Utc;
@@ -40,6 +41,9 @@ pub(crate) struct RunningSession {
     session: String,
     started_at: i64,
     keyboard: bool,
+    /// Journals written before tracking modes existed read as `Cgroup`.
+    #[serde(default)]
+    pub tracking: Tracking,
     #[serde(skip)]
     closing: bool,
 }
@@ -59,7 +63,20 @@ pub async fn close_game(state: &AppState) -> Result<()> {
     crate::ensure_unlocked(state)?;
     let mut running = state.running.lock().await;
     if let Some(session) = running.as_mut() {
-        system::output("systemctl", &["--user", "stop", &session.unit]).await?;
+        if session.tracking.hands_off() {
+            // The unit may hold the launcher (Steam itself, say) rather than the game, and
+            // may already have ended: close the game's windows, and stop the unit only while
+            // the game has none yet.
+            let windows = follow::windows(&session.unit, &session.tracking).await;
+            if windows.is_empty() {
+                let _ = system::output("systemctl", &["--user", "stop", &session.unit]).await;
+            }
+            for address in windows {
+                crate::compositor::close_window(&address).await?;
+            }
+        } else {
+            system::output("systemctl", &["--user", "stop", &session.unit]).await?;
+        }
         session.closing = true;
     }
     Ok(())
@@ -79,7 +96,7 @@ pub async fn launch_game(app: &AppHandle, id: String, keyboard: bool) -> Result<
         .await?;
     let session = Uuid::new_v4().simple().to_string();
     let unit = format!("consoleplus-game-{session}.service");
-    let mut command = game_command(&state, &game, &unit).await?;
+    let (mut command, mode) = game_command(&state, &game, &unit).await?;
     let started_at = Utc::now();
     let tracking = RunningSession {
         id,
@@ -87,6 +104,7 @@ pub async fn launch_game(app: &AppHandle, id: String, keyboard: bool) -> Result<
         session,
         started_at: started_at.timestamp(),
         keyboard,
+        tracking: mode,
         closing: false,
     };
     let journal = recovery_file();
@@ -157,17 +175,19 @@ pub(crate) async fn recover_game(app: &AppHandle) -> bool {
     if running.is_some() {
         return true;
     }
-    if system::output(
+    let address = follow::find_window(&tracking.unit, &tracking.tracking).await;
+    let unit_active = system::output(
         "systemctl",
         &["--user", "is-active", "--quiet", &tracking.unit],
     )
     .await
-    .is_err()
-    {
+    .is_ok();
+    // A hand-off game outlives its unit, so for it an open window is what counts.
+    let alive = unit_active || (tracking.tracking.hands_off() && address.is_some());
+    if !alive {
         let _ = tokio::fs::remove_file(path).await;
         return false;
     }
-    let address = crate::compositor::game_window(&tracking.unit).await;
     let id = tracking.id.clone();
     if state
         .store
@@ -197,19 +217,20 @@ fn monitor_game(app: AppHandle, tracking: RunningSession, recovered: bool) {
             session,
             started_at,
             keyboard,
+            tracking: mode,
             ..
         } = tracking;
         let started_at = chrono::DateTime::from_timestamp(started_at, 0).unwrap_or_else(Utc::now);
         let already_elapsed = (Utc::now() - started_at).to_std().unwrap_or_default();
         let start = Instant::now();
         let state = app.state::<AppState>();
-        let mut exit = std::pin::pin!(wait_for_exit(&state, &unit));
+        let mut exit = std::pin::pin!(wait_for_end(&state, &unit, &mode));
         let mut started = recovered;
         if !started {
             let on_hyprland = std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE").is_some();
             let mut window = std::pin::pin!(async {
                 if on_hyprland {
-                    Some(wait_for_game_window(&unit).await)
+                    Some(wait_for_game_window(&unit, &mode).await)
                 } else {
                     None
                 }
@@ -326,9 +347,9 @@ pub async fn running_game(state: tauri::State<'_, AppState>) -> Result<Option<Tr
     }))
 }
 
-async fn wait_for_game_window(unit: &str) -> String {
+async fn wait_for_game_window(unit: &str, mode: &Tracking) -> String {
     loop {
-        if let Some(address) = crate::compositor::game_window(unit).await {
+        if let Some(address) = follow::find_window(unit, mode).await {
             return address;
         }
         tokio::time::sleep(Duration::from_millis(500)).await;
@@ -341,7 +362,11 @@ pub(crate) async fn focus_game_window(address: &str) {
     }
 }
 
-async fn game_command(state: &AppState, game: &Game, unit: &str) -> Result<Command> {
+async fn game_command(
+    state: &AppState,
+    game: &Game,
+    unit: &str,
+) -> Result<(Command, Tracking)> {
     let mut argv = command_parts(&game.data.launch_cmd)?;
     let mut environment = desktop_environment()?;
     if let Some(custom) = &game.data.env {
@@ -384,6 +409,9 @@ async fn game_command(state: &AppState, game: &Game, unit: &str) -> Result<Comma
         .await?
         .to_string_lossy()
         .into_owned();
+    // Decided before wrappers are added: under gamescope a Flatpak's window is gamescope's,
+    // which stays in the unit, and the Flatpak rule still finds it there.
+    let mode = Tracking::for_command(&argv);
     // An existing GtkApplication can handle this URI in its own cgroup.
     if native_lutris && lutris_is_open(state).await {
         let private_bus = executable("dbus-run-session", path, &working_dir).await?;
@@ -420,6 +448,14 @@ async fn game_command(state: &AppState, game: &Game, unit: &str) -> Result<Comma
         argv = wrapped;
     }
 
+    let mut command = unit_command(unit, &working_dir, environment);
+    command.args(argv);
+    Ok((command, mode))
+}
+
+/// A `systemd-run` command that starts a transient user unit, ready for the program's argv.
+/// The unit lasts while any process in its cgroup does, and is removed once it ends.
+fn unit_command(unit: &str, working_dir: &Path, environment: BTreeMap<String, String>) -> Command {
     let mut command = Command::new("systemd-run");
     command
         .args([
@@ -437,8 +473,29 @@ async fn game_command(state: &AppState, game: &Game, unit: &str) -> Result<Comma
     for (key, value) in environment {
         command.arg(format!("--setenv={key}={value}"));
     }
-    command.arg("--").args(argv);
-    Ok(command)
+    command.arg("--");
+    command
+}
+
+/// Starts a desktop app in its own `consoleplus-app-<id>.service` unit, so the shell can tell
+/// which windows and processes belong to it. Returns the unit's name.
+pub(crate) async fn launch_app_unit(argv: &[String]) -> Result<String> {
+    let (program, args) = argv
+        .split_first()
+        .ok_or_else(|| DeckError::new("invalidCommand", "The app has no command."))?;
+    let environment = desktop_environment()?;
+    let home = crate::home()?;
+    let path = environment
+        .get("PATH")
+        .map(String::as_str)
+        .unwrap_or("/usr/bin")
+        .to_owned();
+    let program = executable(program, &path, &home).await?;
+    let unit = format!("consoleplus-app-{}.service", Uuid::new_v4().simple());
+    let mut command = unit_command(&unit, &home, environment);
+    command.arg(program).args(args);
+    system::checked("systemd-run", &mut command).await?;
+    Ok(unit)
 }
 
 fn valid_env_name(name: &str) -> bool {
@@ -504,6 +561,40 @@ async fn lutris_is_open(state: &AppState) -> bool {
         .await,
         Ok(Ok(true))
     )
+}
+
+/// How many one-second checks in a row must find no window before a hand-off game counts as closed.
+const HANDOFF_CLOSED_CHECKS: u32 = 3;
+
+/// Waits until the launch in `unit` has ended.
+async fn wait_for_end(state: &AppState, unit: &str, mode: &Tracking) {
+    if !mode.hands_off() {
+        return wait_for_exit(state, unit).await;
+    }
+    // The unit says nothing reliable here: its launcher can exit straight away, or keep
+    // running long after the game. Follow the windows instead.
+    let mut seen = false;
+    let mut misses = 0;
+    loop {
+        if follow::find_window(unit, mode).await.is_some() {
+            seen = true;
+            misses = 0;
+        } else if seen {
+            misses += 1;
+            if misses >= HANDOFF_CLOSED_CHECKS {
+                return;
+            }
+        } else if state
+            .running
+            .lock()
+            .await
+            .as_ref()
+            .is_none_or(|game| game.closing)
+        {
+            return;
+        }
+        tokio::time::sleep(Duration::from_secs(1)).await;
+    }
 }
 
 async fn wait_for_exit(state: &AppState, unit: &str) {
@@ -615,7 +706,23 @@ async fn executable(name: &str, path: &str, cwd: &Path) -> Result<PathBuf> {
     ))
 }
 
-pub async fn media_apps(config_home: &Path) -> Result<Vec<MediaApp>> {
+/// The command for a built-in web app, in the preferred installed browser.
+fn web_app_command(home: &Path, data_home: &Path, app: &crate::browser::WebApp) -> Result<String> {
+    use crate::{browser, platform::browsers};
+    let installed = browsers::installed(&browsers::Places::system(home, data_home));
+    let Some(chosen) = browser::choose(&installed, app.drm) else {
+        // No browser at all: launching reports Chromium as the missing program.
+        return Ok(format!("chromium --app={}", app.url));
+    };
+    if let Err(error) = browser::prepare_profile(chosen, app) {
+        eprintln!("Console+: preparing the {} profile for {}: {error}", chosen.name, app.id);
+    }
+    let argv = browser::command(chosen, app);
+    shlex::try_join(argv.iter().map(String::as_str))
+        .map_err(|error| DeckError::new("mediaConfig", error.to_string()))
+}
+
+pub async fn media_apps(config_home: &Path, data_home: &Path) -> Result<Vec<MediaApp>> {
     let home = crate::home()?;
     let path = std::env::var("PATH").unwrap_or_else(|_| "/usr/bin".into());
     let spotify = if executable("spotify", &path, &home).await.is_ok() {
@@ -623,19 +730,17 @@ pub async fn media_apps(config_home: &Path) -> Result<Vec<MediaApp>> {
     } else {
         "flatpak run com.spotify.Client"
     };
-    let mut browser = "chromium";
-    for candidate in [
-        "chromium",
-        "google-chrome-stable",
-        "brave",
-        "microsoft-edge-stable",
-        "google-chrome",
-    ] {
-        if executable(candidate, &path, &home).await.is_ok() {
-            browser = candidate;
-            break;
-        }
-    }
+    let youtube = web_app_command(
+        &home,
+        data_home,
+        &crate::browser::WebApp {
+            id: "youtube",
+            url: "https://www.youtube.com/",
+            kiosk: false,
+            drm: false,
+            user_agent: None,
+        },
+    )?;
     let mut apps = vec![
         MediaApp {
             id: "spotify".into(),
@@ -646,7 +751,7 @@ pub async fn media_apps(config_home: &Path) -> Result<Vec<MediaApp>> {
         MediaApp {
             id: "youtube".into(),
             name: "YouTube".into(),
-            launch_cmd: format!("{browser} --app=https://www.youtube.com/"),
+            launch_cmd: youtube,
             icon: Some("/mock-art/media-youtube.svg".into()),
         },
     ];
@@ -678,7 +783,7 @@ pub async fn media_apps(config_home: &Path) -> Result<Vec<MediaApp>> {
 }
 
 pub async fn launch_media(app: &AppHandle, state: &AppState, id: &str) -> Result<()> {
-    let app_entry = media_apps(&state.config_home)
+    let app_entry = media_apps(&state.config_home, &state.data_home)
         .await?
         .into_iter()
         .find(|entry| entry.id == id)

@@ -298,34 +298,13 @@ pub(crate) async fn focus_hyprland() -> Result<()> {
     Ok(())
 }
 
-#[derive(serde::Deserialize)]
-struct LaunchHyprClient {
-    address: String,
-    #[serde(default)]
-    mapped: bool,
-    #[serde(default)]
-    pid: i64,
-}
-
-pub(crate) async fn game_window(unit: &str) -> Option<String> {
-    let out = system::output("hyprctl", &["-j", "clients"]).await.ok()?;
-    let clients: Vec<LaunchHyprClient> = serde_json::from_slice(&out.stdout).ok()?;
-    for client in clients
-        .into_iter()
-        .filter(|client| client.mapped && client.pid > 0)
-    {
-        if !valid_hypr_address(&client.address) {
-            continue;
-        }
-        let path = format!("/proc/{}/cgroup", client.pid);
-        let belongs_to_game = tokio::fs::read_to_string(path).await.is_ok_and(|groups| {
-            groups
-                .lines()
-                .any(|line| line.split('/').any(|part| part == unit))
-        });
-        if belongs_to_game {
-            return Some(client.address);
-        }
+/// Asks a window to close, as its own close button would.
+pub(crate) async fn close_window(address: &str) -> Result<()> {
+    if !valid_hypr_address(address) {
+        return Err(DeckError::new("window", "Invalid window address."));
     }
-    None
+    let selector = format!("address:{address}");
+    let lua = format!(r#"hl.dsp.window.close({{ window = "{selector}" }})"#);
+    hypr_dispatch(&lua, "closewindow", &selector).await;
+    Ok(())
 }

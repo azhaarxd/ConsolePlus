@@ -1,4 +1,5 @@
 mod art;
+mod browser;
 mod compositor;
 mod controller;
 mod desktop;
@@ -9,6 +10,7 @@ mod lutris;
 mod model;
 mod notifications;
 mod paths;
+mod platform;
 mod reconnect;
 mod storage;
 mod store;
@@ -409,7 +411,7 @@ async fn open_store_url(state: State<'_, AppState>, url: String) -> Result<()> {
 
 #[tauri::command]
 async fn get_media_apps(state: State<'_, AppState>) -> Result<Vec<MediaApp>> {
-    launch::media_apps(&state.config_home).await
+    launch::media_apps(&state.config_home, &state.data_home).await
 }
 
 #[tauri::command]
@@ -669,9 +671,12 @@ fn get_controller_link(state: State<'_, AppState>) -> reconnect::Link {
     *state.link.borrow()
 }
 
-async fn resolve_active_game_window(state: &AppState, unit: Option<&str>) -> Option<String> {
-    if let Some(unit) = unit {
-        if let Some(live) = compositor::game_window(unit).await {
+async fn resolve_active_game_window(
+    state: &AppState,
+    session: Option<&launch::RunningSession>,
+) -> Option<String> {
+    if let Some(session) = session {
+        if let Some(live) = platform::tracking::find_window(&session.unit, &session.tracking).await {
             *state.game_window.lock().unwrap() = Some(live.clone());
             return Some(live);
         }
@@ -679,14 +684,18 @@ async fn resolve_active_game_window(state: &AppState, unit: Option<&str>) -> Opt
     state.game_window.lock().unwrap().clone()
 }
 
-async fn hide_game_overlay(app: &AppHandle, state: &AppState, unit: Option<&str>) -> Result<()> {
+async fn hide_game_overlay(
+    app: &AppHandle,
+    state: &AppState,
+    session: Option<&launch::RunningSession>,
+) -> Result<()> {
     let on_hyprland = std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE").is_some();
     if on_hyprland {
         compositor::unpin_shell().await?;
     }
     hide_window(app, state)?;
     emit(app, "game:overlay", false);
-    let focus = if let Some(address) = resolve_active_game_window(state, unit).await {
+    let focus = if let Some(address) = resolve_active_game_window(state, session).await {
         compositor::resume_game_window(state, &address).await
     } else {
         Ok(())
@@ -703,7 +712,7 @@ async fn resume_game(app: AppHandle, state: State<'_, AppState>) -> Result<()> {
     let running = state.running.lock().await;
     if let Some(session) = running.as_ref() {
         if state.is_window_visible() && state.ready.lock().unwrap().game_mapped {
-            hide_game_overlay(&app, &state, Some(&session.unit)).await?;
+            hide_game_overlay(&app, &state, Some(session)).await?;
         }
     }
     Ok(())
@@ -716,9 +725,9 @@ async fn toggle(app: AppHandle) -> Result<()> {
     if let Some(session) = running.as_ref() {
         if state.ready.lock().unwrap().game_mapped {
             if state.is_window_visible() {
-                return hide_game_overlay(&app, &state, Some(&session.unit)).await;
+                return hide_game_overlay(&app, &state, Some(session)).await;
             }
-            let _ = resolve_active_game_window(&state, Some(&session.unit)).await;
+            let _ = resolve_active_game_window(&state, Some(session)).await;
             return show_game_overlay(&app, &state).await;
         }
         return show_window(&app, &state, true).await;
@@ -745,7 +754,7 @@ pub(crate) fn wake_from_controller(app: &AppHandle) {
                     let _ = show_window(&app, &state, true).await;
                 }
             } else if !state.shell_has_focus() {
-                let _ = resolve_active_game_window(&state, Some(&session.unit)).await;
+                let _ = resolve_active_game_window(&state, Some(session)).await;
                 if let Err(error) = show_game_overlay(&app, &state).await {
                     eprintln!("Console+: opening in-game overlay from PS button: {error}");
                 }
@@ -776,7 +785,7 @@ pub(crate) fn go_home_from_controller(app: &AppHandle) {
         let running = state.running.lock().await;
         if let Some(session) = running.as_ref() {
             if !state.is_window_visible() {
-                let _ = resolve_active_game_window(&state, Some(&session.unit)).await;
+                let _ = resolve_active_game_window(&state, Some(session)).await;
                 if let Err(error) = show_game_overlay(&app, &state).await {
                     eprintln!("Console+: opening Home over game from PS button: {error}");
                     return;
@@ -829,7 +838,7 @@ fn setup_tray(app: &tauri::App) -> tauri::Result<()> {
                         let state = app.state::<AppState>();
                         let running = state.running.lock().await;
                         if let Some(session) = running.as_ref() {
-                            let _ = hide_game_overlay(&app, &state, Some(&session.unit)).await;
+                            let _ = hide_game_overlay(&app, &state, Some(session)).await;
                         } else {
                             let _ = hide_window(&app, &state);
                         }
@@ -931,7 +940,7 @@ pub fn run() {
                     let state = app.state::<AppState>();
                     let running = state.running.lock().await;
                     if let Some(session) = running.as_ref() {
-                        let _ = hide_game_overlay(&app, &state, Some(&session.unit)).await;
+                        let _ = hide_game_overlay(&app, &state, Some(session)).await;
                     } else {
                         let _ = hide_window(&app, &state);
                     }

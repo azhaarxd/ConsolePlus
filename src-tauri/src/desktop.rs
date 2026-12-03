@@ -3,10 +3,7 @@ use crate::{
     system, AppState,
 };
 use serde::{Deserialize, Serialize};
-use std::{
-    path::{Path, PathBuf},
-    process::Stdio,
-};
+use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Manager, State};
 
 fn error(message: impl Into<String>) -> DeckError {
@@ -47,22 +44,9 @@ pub async fn launch_desktop_app(
         return Err(error("This desktop app is unavailable."));
     }
     let _guard = state.running.lock().await;
-    // GTK can pass its streams to the launched app. Close them so launch
-    // completion is tied to gtk-launch's exit, even for a long-lived app.
-    let status = tokio::time::timeout(
-        std::time::Duration::from_secs(8),
-        tokio::process::Command::new("gtk-launch")
-            .args(["--", &id])
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .kill_on_drop(true)
-            .status(),
-    )
-    .await
-    .map_err(|_| error("Desktop app launch timed out."))??;
-    if !status.success() {
-        return Err(error(format!("GTK could not launch {id} ({status}).")));
-    }
+    // gtk-launch runs the entry's Exec line as its child, and GLib leaves that child in the
+    // unit's cgroup, so the unit lasts exactly as long as the app.
+    crate::launch::launch_app_unit(&["gtk-launch".into(), "--".into(), id]).await?;
     // Leave the game unit alive and release shell input to the desktop app.
     if std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE").is_some() {
         crate::compositor::reset_hyprland_overlay(&state).await?;
