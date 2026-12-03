@@ -611,8 +611,13 @@ export async function connect_network(connection: NetworkConnection): Promise<Ne
   return network_state(false);
 }
 
-export interface BluetoothDevice { path: string; name: string; paired: boolean; connected: boolean; wakeAllowed?: boolean }
-const mockBluetooth: BluetoothDevice[] = [{ path: "/preview/controller", name: "Wireless Controller", paired: false, connected: false }];
+export type BluetoothKind = "controller" | "audio" | "keyboard" | "mouse" | "phone" | "computer" | "other";
+export interface BluetoothDevice { path: string; name: string; kind: BluetoothKind; paired: boolean; connected: boolean; wakeAllowed?: boolean }
+const mockBluetooth: BluetoothDevice[] = [
+  { path: "/preview/controller", name: "Wireless Controller", kind: "controller", paired: false, connected: false },
+  { path: "/preview/headphones", name: "WH-1000XM4", kind: "audio", paired: true, connected: true },
+  { path: "/preview/keyboard", name: "MX Keys", kind: "keyboard", paired: true, connected: false },
+];
 let mockPair: ((allow: boolean) => void) | undefined;
 export const bluetooth_state = (scan: boolean): Promise<BluetoothDevice[]> =>
   IS_MOCK ? Promise.resolve(structuredClone(mockBluetooth)) : invoke("bluetooth_state", { scan });
@@ -626,7 +631,18 @@ export async function connect_bluetooth(path: string): Promise<BluetoothDevice[]
     });
     if (!accepted) throw new Error("Pairing declined.");
   }
-  Object.assign(mockBluetooth[0], { paired: true, connected: true, wakeAllowed: true });
+  Object.assign(mockBluetooth.find((device) => device.path === path) ?? mockBluetooth[0], { paired: true, connected: true, wakeAllowed: true });
+  return bluetooth_state(false);
+}
+export async function disconnect_bluetooth(path: string): Promise<BluetoothDevice[]> {
+  if (!IS_MOCK) return invoke("disconnect_bluetooth", { path });
+  Object.assign(mockBluetooth.find((device) => device.path === path) ?? {}, { connected: false });
+  return bluetooth_state(false);
+}
+export async function forget_bluetooth(path: string): Promise<BluetoothDevice[]> {
+  if (!IS_MOCK) return invoke("forget_bluetooth", { path });
+  const index = mockBluetooth.findIndex((device) => device.path === path);
+  if (index >= 0) mockBluetooth.splice(index, 1);
   return bluetooth_state(false);
 }
 
@@ -789,3 +805,82 @@ export const desktop_notifications = (): Promise<DesktopNotification[]> => IS_MO
   : invoke("desktop_notifications");
 
 export const running_game = (): Promise<TrackedGame | null> => IS_MOCK ? Promise.resolve(null) : invoke("running_game");
+
+// ---------------------------------------------------------------------------
+// System settings pages (system_settings.rs)
+// ---------------------------------------------------------------------------
+
+export interface AboutSystem {
+  os: string; kernel: string; hostname: string; cpu: string; cores: number; memoryBytes: number;
+  gpus: string[]; compositor: string | null; version: string; uptimeSeconds: number;
+}
+export interface StorageVolume { mount: string; size: number; used: number; available: number }
+export interface StorageUsage { volumes: StorageVolume[]; consoleplusBytes: number }
+export interface Battery { percent: number; state: "charging" | "discharging" | "full" | "other"; secondsLeft: number | null }
+export interface LightState { brightness: { device: string; percent: number } | null; nightLight: number | null }
+export interface DateTimeState { timezone: string; ntp: boolean; canNtp: boolean }
+export interface DefaultAppRole { id: string; title: string; current: string | null; options: { id: string; name: string }[] }
+export interface InputSettings {
+  kbLayout: string; kbVariant: string; repeatRate: number; repeatDelay: number; sensitivity: number;
+  naturalScroll: boolean; touchpadNaturalScroll: boolean; tapToClick: boolean; disableWhileTyping: boolean;
+}
+export interface InputState { settings: InputSettings; layouts: { id: string; name: string }[]; live: boolean }
+
+const GiB = 1024 ** 3;
+let mockLight: LightState = { brightness: { device: "intel_backlight", percent: 70 }, nightLight: 6500 };
+let mockDateTime: DateTimeState = { timezone: "Asia/Kolkata", ntp: true, canNtp: true };
+const mockDefaults: DefaultAppRole[] = [
+  { id: "browser", title: "Web Browser", current: "firefox.desktop", options: [{ id: "firefox.desktop", name: "Firefox" }, { id: "chromium.desktop", name: "Chromium" }] },
+  { id: "files", title: "Files", current: "thunar.desktop", options: [{ id: "thunar.desktop", name: "Thunar File Manager" }] },
+  { id: "video", title: "Videos", current: "vlc.desktop", options: [{ id: "vlc.desktop", name: "VLC media player" }, { id: "mpv.desktop", name: "mpv" }] },
+];
+let mockInput: InputSettings = {
+  kbLayout: "us", kbVariant: "", repeatRate: 25, repeatDelay: 600, sensitivity: 0,
+  naturalScroll: false, touchpadNaturalScroll: true, tapToClick: true, disableWhileTyping: true,
+};
+
+export const about_system = (): Promise<AboutSystem> => IS_MOCK
+  ? Promise.resolve({
+    os: "Arch Linux", kernel: "7.3.6-arch1-1", hostname: "archlinux", cpu: "13th Gen Intel(R) Core(TM) i7-13620H", cores: 16,
+    memoryBytes: 16 * GiB, gpus: ["Intel UHD Graphics", "NVIDIA GeForce RTX 4050 Max-Q / Mobile"], compositor: "Hyprland 0.57.0",
+    version: "0.1.0", uptimeSeconds: 3 * 3600 + 12 * 60,
+  })
+  : invoke("about_system");
+export const storage_usage = (): Promise<StorageUsage> => IS_MOCK
+  ? Promise.resolve({ volumes: [{ mount: "/", size: 476 * GiB, used: 301 * GiB, available: 175 * GiB }], consoleplusBytes: 412 * 1024 ** 2 })
+  : invoke("storage_usage");
+export const battery_state = (): Promise<Battery | null> => IS_MOCK
+  ? Promise.resolve({ percent: 78, state: "discharging", secondsLeft: 2 * 3600 + 40 * 60 }) : invoke("battery_state");
+export const light_state = (): Promise<LightState> => IS_MOCK ? Promise.resolve(structuredClone(mockLight)) : invoke("light_state");
+export async function set_brightness(percent: number): Promise<void> {
+  if (!IS_MOCK) return invoke("set_brightness", { percent });
+  if (mockLight.brightness) mockLight.brightness.percent = percent;
+}
+export async function set_night_light(kelvin: number | null): Promise<void> {
+  if (!IS_MOCK) return invoke("set_night_light", { kelvin });
+  mockLight = { ...mockLight, nightLight: kelvin ?? 6500 };
+}
+export const date_time = (): Promise<DateTimeState> => IS_MOCK ? Promise.resolve({ ...mockDateTime }) : invoke("date_time");
+export const timezones = (): Promise<string[]> => IS_MOCK
+  ? Promise.resolve(["America/New_York", "Asia/Dubai", "Asia/Kolkata", "Europe/London", "UTC"]) : invoke("timezones");
+export async function set_timezone(timezone: string): Promise<void> {
+  if (!IS_MOCK) return invoke("set_timezone", { timezone });
+  mockDateTime = { ...mockDateTime, timezone };
+}
+export async function set_ntp(enabled: boolean): Promise<void> {
+  if (!IS_MOCK) return invoke("set_ntp", { enabled });
+  mockDateTime = { ...mockDateTime, ntp: enabled };
+}
+export const default_apps = (): Promise<DefaultAppRole[]> => IS_MOCK ? Promise.resolve(structuredClone(mockDefaults)) : invoke("default_apps");
+export async function set_default_app(role: string, app: string): Promise<void> {
+  if (!IS_MOCK) return invoke("set_default_app", { role, app });
+  const entry = mockDefaults.find((item) => item.id === role);
+  if (entry) entry.current = app;
+}
+export const input_settings = (): Promise<InputState> => IS_MOCK
+  ? Promise.resolve({ settings: { ...mockInput }, layouts: [{ id: "us", name: "English (US)" }, { id: "gb", name: "English (UK)" }, { id: "de", name: "German" }], live: false })
+  : invoke("input_settings");
+export async function save_input_settings(settings: InputSettings): Promise<void> {
+  if (!IS_MOCK) return invoke("save_input_settings", { settings });
+  mockInput = { ...settings };
+}

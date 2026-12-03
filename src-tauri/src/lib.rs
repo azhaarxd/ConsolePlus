@@ -17,6 +17,7 @@ mod reconnect;
 mod storage;
 mod store;
 mod system;
+mod system_settings;
 
 use art::Artwork;
 use model::{
@@ -1084,6 +1085,20 @@ pub fn run() {
             boxes::app_boxes,
             power::power_profiles,
             power::set_power_profile,
+            system_settings::about_system,
+            system_settings::storage_usage,
+            system_settings::battery_state,
+            system_settings::light_state,
+            system_settings::set_brightness,
+            system_settings::set_night_light,
+            system_settings::date_time,
+            system_settings::timezones,
+            system_settings::set_timezone,
+            system_settings::set_ntp,
+            system_settings::default_apps,
+            system_settings::set_default_app,
+            system_settings::input_settings,
+            system_settings::save_input_settings,
             boxes::set_app_box_frame,
             boxes::set_app_box_layout,
             boxes::show_app_box,
@@ -1102,6 +1117,8 @@ pub fn run() {
             devices::connect_network,
             devices::bluetooth_state,
             devices::connect_bluetooth,
+            devices::disconnect_bluetooth,
+            devices::forget_bluetooth,
             devices::confirm_bluetooth,
             set_volume,
             media_control,

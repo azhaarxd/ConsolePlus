@@ -457,9 +457,30 @@ const HOG: &str = "00001812-0000-1000-8000-00805f9b34fb";
 pub struct BluetoothDevice {
     path: String,
     name: String,
+    /// controller, audio, keyboard, mouse, phone, computer or other.
+    kind: &'static str,
     paired: bool,
     connected: bool,
     wake_allowed: bool,
+}
+
+/// What a device is, from BlueZ's freedesktop icon name and, for controllers that report a
+/// plain HID icon, the name.
+fn bluetooth_kind(icon: Option<&str>, hid: bool, name: &str) -> &'static str {
+    let name = name.to_ascii_lowercase();
+    let pad_name = ["controller", "gamepad", "joy-con", "dualsense", "dualshock"]
+        .iter()
+        .any(|word| name.contains(word));
+    match icon {
+        Some("input-gaming" | "input-joystick") => "controller",
+        _ if hid && pad_name => "controller",
+        Some(icon) if icon.starts_with("audio-") => "audio",
+        Some("input-keyboard") => "keyboard",
+        Some("input-mouse" | "input-tablet") => "mouse",
+        Some("phone") => "phone",
+        Some("computer") => "computer",
+        _ => "other",
+    }
 }
 
 async fn bluetooth_devices(
@@ -501,27 +522,32 @@ async fn bluetooth_devices(
             .and_then(|v| v.try_clone().ok())
             .and_then(|v| Vec::<String>::try_from(v).ok())
             .is_some_and(|uuids| uuids.iter().any(|uuid| uuid == HID || uuid == HOG));
-        let alias = text("Alias").unwrap_or("Bluetooth input device");
-        let name = alias.to_ascii_lowercase();
-        if controller_type
-            || (hid
-                && ["controller", "gamepad", "joy-con", "dualsense", "dualshock"]
-                    .iter()
-                    .any(|word| name.contains(word)))
-        {
-            devices.push(BluetoothDevice {
-                path: path.to_string(),
-                name: alias.to_owned(),
-                paired: flag("Paired"),
-                connected: flag("Connected"),
-                wake_allowed: flag("WakeAllowed"),
-            });
+        let alias = text("Alias").unwrap_or("Bluetooth device");
+        let kind = if controller_type {
+            "controller"
+        } else {
+            bluetooth_kind(text("Icon"), hid, alias)
+        };
+        // Nameless devices nearby only add noise; BlueZ shows their address as the alias.
+        if text("Name").is_none() && !flag("Paired") {
+            continue;
         }
+        devices.push(BluetoothDevice {
+            path: path.to_string(),
+            name: alias.to_owned(),
+            kind,
+            paired: flag("Paired"),
+            connected: flag("Connected"),
+            wake_allowed: flag("WakeAllowed"),
+        });
     }
     if adapters.is_empty() {
         return Err(error("No powered Bluetooth adapter is available."));
     }
-    devices.sort_by(|a, b| a.name.cmp(&b.name));
+    // Connected first, then paired, then by name.
+    devices.sort_by(|a, b| {
+        (!a.connected, !a.paired, &a.name).cmp(&(!b.connected, !b.paired, &b.name))
+    });
     Ok((adapters, devices))
 }
 
@@ -688,6 +714,7 @@ pub async fn connect_bluetooth(
         .iter()
         .find(|device| device.path == path)
         .ok_or_else(|| error("Bluetooth device unavailable."))?;
+    let is_controller = device.kind == "controller";
     let path = OwnedObjectPath::try_from(path).map_err(|e| error(e.to_string()))?;
     if !device.paired {
         let pair_bus = zbus::connection::Builder::system()
@@ -737,14 +764,17 @@ pub async fn connect_bluetooth(
     if !proxy.get_property::<bool>("Trusted").await.unwrap_or(false) {
         proxy.set_property("Trusted", true).await.map_err(|e| {
             error(format!(
-                "Controller connected, but BlueZ denied automatic reconnect: {e}"
+                "Connected, but BlueZ denied automatic reconnect: {e}"
             ))
         })?;
         if !proxy.get_property::<bool>("Trusted").await.unwrap_or(false) {
             return Err(error(
-                "Controller connected, but its automatic reconnect setting could not be verified.",
+                "Connected, but the automatic reconnect setting could not be verified.",
             ));
         }
+    }
+    if !is_controller {
+        return bluetooth_devices(bus).await.map(|(_, devices)| devices);
     }
     if matches!(proxy.get_property::<bool>("WakeAllowed").await, Ok(false)) {
         proxy.set_property("WakeAllowed", true).await.map_err(|e| {
@@ -777,4 +807,77 @@ pub async fn connect_bluetooth(
     tokio::fs::write(&temporary, format!("{address}\n")).await?;
     tokio::fs::rename(temporary, config.join("controller-address")).await?;
     Ok(devices)
+}
+
+#[tauri::command]
+pub async fn disconnect_bluetooth(
+    state: State<'_, AppState>,
+    path: String,
+) -> Result<Vec<BluetoothDevice>> {
+    crate::ensure_unlocked(&state)?;
+    let _guard = state.bluetooth_write.lock().await;
+    let bus = state
+        .buses
+        .system()
+        .await
+        .map_err(|e| error(e.to_string()))?;
+    let (_, devices) = bluetooth_devices(bus).await?;
+    if !devices.iter().any(|device| device.path == path) {
+        return Err(error("Bluetooth device unavailable."));
+    }
+    let path = OwnedObjectPath::try_from(path).map_err(|e| error(e.to_string()))?;
+    Proxy::new(bus, BLUEZ, path, "org.bluez.Device1")
+        .await
+        .map_err(|e| error(e.to_string()))?
+        .call::<_, _, ()>("Disconnect", &())
+        .await
+        .map_err(|e| error(format!("Bluetooth disconnect failed: {e}")))?;
+    bluetooth_devices(bus).await.map(|(_, devices)| devices)
+}
+
+/// Unpairs a device: BlueZ forgets its keys, so it has to pair again to reconnect.
+#[tauri::command]
+pub async fn forget_bluetooth(
+    state: State<'_, AppState>,
+    path: String,
+) -> Result<Vec<BluetoothDevice>> {
+    crate::ensure_unlocked(&state)?;
+    let _guard = state.bluetooth_write.lock().await;
+    let bus = state
+        .buses
+        .system()
+        .await
+        .map_err(|e| error(e.to_string()))?;
+    let (adapters, devices) = bluetooth_devices(bus).await?;
+    if !devices.iter().any(|device| device.path == path) {
+        return Err(error("Bluetooth device unavailable."));
+    }
+    // A device's object lives under its adapter's.
+    let adapter = adapters
+        .into_iter()
+        .find(|adapter| path.starts_with(&format!("{}/", adapter.as_str())))
+        .ok_or_else(|| error("The device's Bluetooth adapter is off."))?;
+    let device = OwnedObjectPath::try_from(path).map_err(|e| error(e.to_string()))?;
+    Proxy::new(bus, BLUEZ, adapter, "org.bluez.Adapter1")
+        .await
+        .map_err(|e| error(e.to_string()))?
+        .call::<_, _, ()>("RemoveDevice", &(&device,))
+        .await
+        .map_err(|e| error(format!("Couldn't forget the device: {e}")))?;
+    bluetooth_devices(bus).await.map(|(_, devices)| devices)
+}
+
+#[cfg(test)]
+mod bluetooth_tests {
+    use super::bluetooth_kind;
+
+    #[test]
+    fn sorts_devices_into_kinds() {
+        assert_eq!(bluetooth_kind(Some("input-gaming"), false, "Pad"), "controller");
+        assert_eq!(bluetooth_kind(Some("input-keyboard"), true, "DualSense Wireless Controller"), "controller");
+        assert_eq!(bluetooth_kind(Some("input-keyboard"), true, "MX Keys"), "keyboard");
+        assert_eq!(bluetooth_kind(Some("audio-headset"), false, "WH-1000XM4"), "audio");
+        assert_eq!(bluetooth_kind(Some("phone"), false, "Pixel"), "phone");
+        assert_eq!(bluetooth_kind(None, false, "Thing"), "other");
+    }
 }

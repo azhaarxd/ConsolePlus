@@ -6,9 +6,21 @@
   import ChoiceRow from "../common/ChoiceRow.svelte";
   import Toggle from "../common/Toggle.svelte";
 
-  let { kind, startRow = 1 }: { kind: "network" | "audio" | "bluetooth"; startRow?: number } = $props();
+  let { kind, startRow = 1, devices = "controllers" }: {
+    kind: "network" | "audio" | "bluetooth";
+    startRow?: number;
+    /** Bluetooth: controllers only (Accessories), or every kind of device. */
+    devices?: "controllers" | "all";
+  } = $props();
+  const KIND_NAMES: Record<api.BluetoothKind, string> = {
+    controller: "Controller", audio: "Audio", keyboard: "Keyboard", mouse: "Mouse",
+    phone: "Phone", computer: "Computer", other: "Device",
+  };
+  /** The device whose actions are showing (every-device list only). */
+  let openDevice = $state("");
   let network = $state<api.NetworkState>();
   let bluetooth = $state<api.BluetoothDevice[]>([]);
+  const shownBluetooth = $derived(devices === "all" ? bluetooth : bluetooth.filter((device) => device.kind === "controller"));
   let pairing = $state("");
   let audio = $state<api.AudioState>();
   let selected = $state<api.AccessPoint>();
@@ -135,26 +147,62 @@
   {:else if kind === "bluetooth"}
     <button class="ps-btn ps-focus" use:focusable={action("bluetooth-scan", 1, () => void run(async () => {
       bluetooth = await api.bluetooth_state(true);
-      if (bluetooth.length === 0) message = "No Bluetooth input devices found. Put the controller in pairing mode and try again.";
-    }))}>Discover Bluetooth controllers</button>
+      if (shownBluetooth.length === 0) {
+        message = devices === "all"
+          ? "No Bluetooth devices found. Put the device in pairing mode and try again."
+          : "No Bluetooth controllers found. Put the controller in pairing mode and try again.";
+      }
+    }))}>{devices === "all" ? "Discover Bluetooth devices" : "Discover Bluetooth controllers"}</button>
     {#if pairing}
       <p>{pairing}</p>
       <button class="ps-btn ps-focus" use:focusable={action("bluetooth-confirm", 2, () => void reply(true))}>Confirm pairing</button>
       <button class="ps-btn ps-focus" use:focusable={action("bluetooth-reject", 2, () => void reply(false), 1)}>Decline</button>
     {:else}
-      {#each bluetooth as device, index (device.path)}
-        <ChoiceRow label={device.name} selected={device.connected}
-          value={device.connected ? "Connected" : device.paired ? "Reconnect" : "Pair"}
-          detail={device.connected ? (device.wakeAllowed ? "Wake allowed" : "Select to configure wake") : undefined}
-          focus={place("bluetooth-" + index, 2 + index)}
-          onselect={() => void run(async () => {
-            try { bluetooth = await api.connect_bluetooth(device.path); message = "Bluetooth device connected"; }
-            finally {
-              pairing = "";
-              await tick();
-              focusManager.focus("bluetooth-" + index);
-            }
-          })} />
+      {#each shownBluetooth as device, index (device.path)}
+        {#if devices === "all"}
+          <ChoiceRow label={device.name} selected={device.connected}
+            value={device.connected ? "Connected" : device.paired ? "Paired" : "Not paired"}
+            detail={KIND_NAMES[device.kind]}
+            focus={place("bluetooth-" + index, 2 + index)}
+            onselect={() => { openDevice = openDevice === device.path ? "" : device.path; }} />
+          {#if openDevice === device.path}
+            <div class="device-actions">
+              {#if device.connected}
+                <button class="ps-btn ps-focus" use:focusable={action("bluetooth-disconnect-" + index, 2 + index, () => void run(async () => {
+                  bluetooth = await api.disconnect_bluetooth(device.path);
+                  message = `${device.name} disconnected`;
+                }), 1)}>Disconnect</button>
+              {:else}
+                <button class="ps-btn ps-focus" use:focusable={action("bluetooth-connect-" + index, 2 + index, () => void run(async () => {
+                  try { bluetooth = await api.connect_bluetooth(device.path); message = `${device.name} connected`; }
+                  finally { pairing = ""; }
+                }), 1)}>{device.paired ? "Connect" : "Pair"}</button>
+              {/if}
+              {#if device.paired}
+                <button class="ps-btn is-danger ps-focus" use:focusable={action("bluetooth-forget-" + index, 2 + index, () => void run(async () => {
+                  bluetooth = await api.forget_bluetooth(device.path);
+                  openDevice = "";
+                  message = `${device.name} forgotten`;
+                  await tick();
+                  focusManager.focus("bluetooth-scan");
+                }), 2)}>Forget</button>
+              {/if}
+            </div>
+          {/if}
+        {:else}
+          <ChoiceRow label={device.name} selected={device.connected}
+            value={device.connected ? "Connected" : device.paired ? "Reconnect" : "Pair"}
+            detail={device.connected ? (device.wakeAllowed ? "Wake allowed" : "Select to configure wake") : undefined}
+            focus={place("bluetooth-" + index, 2 + index)}
+            onselect={() => void run(async () => {
+              try { bluetooth = await api.connect_bluetooth(device.path); message = "Bluetooth device connected"; }
+              finally {
+                pairing = "";
+                await tick();
+                focusManager.focus("bluetooth-" + index);
+              }
+            })} />
+        {/if}
       {/each}
     {/if}
   {:else}
@@ -188,4 +236,5 @@
   h3, p { margin: .2rem 0; }
   h3 { margin-top: .6rem; font-size: 13.5px; font-weight: 300; color: var(--text-secondary); }
   .ps-btn { justify-self: start; }
+  .device-actions { display: flex; gap: 10px; padding: 0 0 6px 18px; }
 </style>

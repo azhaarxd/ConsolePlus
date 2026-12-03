@@ -439,7 +439,8 @@ class ConsolePlusStore {
 
   // Settings deep-link
   settingsInitialSection = $state<
-    "users" | "system" | "games" | "appearance" | "theme" | "network" | "integrations" | "controller" | "apps" | "displays" | null
+    | "users" | "system" | "games" | "appearance" | "theme" | "network" | "integrations" | "controller" | "apps" | "displays"
+    | "modes" | "bluetooth" | "notifications" | "input" | "defaults" | "power" | "datetime" | "storage" | null
   >(null);
   settingsEditGameId = $state<string | null>(null);
 

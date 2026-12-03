@@ -68,3 +68,55 @@ pub async fn set_profile(name: &str) -> Result<()> {
             )
         })
 }
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Battery {
+    pub percent: u8,
+    /// charging, discharging, full or other.
+    pub state: &'static str,
+    /// Seconds until empty (discharging) or full (charging), when UPower estimates it.
+    pub seconds_left: Option<i64>,
+}
+
+/// The battery as UPower combines it (all batteries together). None on desktops.
+pub async fn battery() -> Option<Battery> {
+    let bus = Connection::system().await.ok()?;
+    let device = Proxy::new(
+        &bus,
+        "org.freedesktop.UPower",
+        "/org/freedesktop/UPower/devices/DisplayDevice",
+        "org.freedesktop.UPower.Device",
+    )
+    .await
+    .ok()?;
+    if !device
+        .get_property::<bool>("IsPresent")
+        .await
+        .unwrap_or(false)
+    {
+        return None;
+    }
+    let percent = device
+        .get_property::<f64>("Percentage")
+        .await
+        .ok()?
+        .round()
+        .clamp(0.0, 100.0) as u8;
+    let state = match device.get_property::<u32>("State").await.unwrap_or(0) {
+        1 | 5 => "charging",
+        2 | 6 => "discharging",
+        4 => "full",
+        _ => "other",
+    };
+    let seconds = match state {
+        "charging" => device.get_property::<i64>("TimeToFull").await.ok(),
+        "discharging" => device.get_property::<i64>("TimeToEmpty").await.ok(),
+        _ => None,
+    };
+    Some(Battery {
+        percent,
+        state,
+        seconds_left: seconds.filter(|seconds| *seconds > 0),
+    })
+}

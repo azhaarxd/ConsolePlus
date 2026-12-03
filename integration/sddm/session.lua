@@ -17,6 +17,14 @@ hl.config({
     misc = { disable_hyprland_logo = true, disable_splash_rendering = true, background_color = 0x080b14 },
 })
 
+-- Keyboard, mouse and touchpad from Settings in Console+. It writes this file; nothing else does.
+local config = os.getenv("XDG_CONFIG_HOME") or ((os.getenv("HOME") or "") .. "/.config")
+local input = loadfile(config .. "/consoleplus/session-input.lua")
+if input then
+    local ok, err = pcall(input)
+    if not ok then print("consoleplus: session-input.lua: " .. tostring(err)) end
+end
+
 hl.env("CONSOLEPLUS_LOGIN_MODE", "console")
 hl.env("XDG_CURRENT_DESKTOP", "ConsolePlus:Hyprland")
 
