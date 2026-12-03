@@ -25,6 +25,7 @@
   import TopBar from "./lib/components/layout/TopBar.svelte";
   import MediaView from "./lib/components/media/MediaView.svelte";
   import AppsView from "./lib/components/apps/AppsView.svelte";
+  import AppBoxes from "./lib/components/apps/AppBoxes.svelte";
   import ControlCenter from "./lib/components/overlays/ControlCenter.svelte";
   import GameLibraryModal from "./lib/components/overlays/GameLibraryModal.svelte";
   import PSStoreModal from "./lib/components/overlays/PSStoreModal.svelte";
@@ -207,7 +208,7 @@
       {/if}
 
       <div class="foreground-stage" class:behind-controls={deck.overlay === "control-center"} class:is-dimmed={deck.overlay !== null && deck.overlay !== "control-center"}
-        inert={deck.overlay !== null || deck.homeIntroPhase === "pre" || deck.homeIntroPhase === "sweep"}>
+        inert={deck.overlay !== null || deck.shownBoxes.length > 0 || deck.homeIntroPhase === "pre" || deck.homeIntroPhase === "sweep"}>
         <TopBar />
 
         {#key deck.activeTab}
@@ -261,6 +262,10 @@
           {/if}
         </div>
       {/each}
+
+      {#if deck.shownBoxes.length > 0}
+        <AppBoxes />
+      {/if}
 
       <ToastStack />
 

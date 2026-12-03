@@ -11,6 +11,9 @@ import type {
   MediaControlAction,
   NewGameInput,
   NowPlaying,
+  BoxLayout,
+  BoxesView,
+  FrameRect,
   ConsolePlusEventMap,
   PowerAction,
   Settings,
@@ -663,8 +666,83 @@ export const desktop_apps = (): Promise<DesktopApp[]> => IS_MOCK
   ? Promise.resolve(structuredClone(MOCK_DESKTOP_APPS)) : invoke("desktop_apps");
 export const desktop_windows = (): Promise<DesktopWindow[]> => IS_MOCK
   ? Promise.resolve([{ address: "0x1", title: "Home folder", class: "Files", xwayland: false }]) : invoke("desktop_windows");
-export const launch_desktop_app = (id: string): Promise<void> => IS_MOCK
-  ? Promise.resolve() : invoke("launch_desktop_app", { id });
+export const launch_desktop_app = (id: string, layout?: BoxLayout): Promise<void> => IS_MOCK
+  ? mockOpenBox(id, layout ?? "boxed") : invoke("launch_desktop_app", { id, layout });
+
+// App boxes. The mock keeps the same rules as boxes.rs, so the frame can be tried in a browser.
+let mockBoxes: BoxesView = { boxes: [], shown: [] };
+let mockBoxSeq = 0;
+function mockBoxGroup(unit: string): string[] {
+  const entry = mockBoxes.boxes.find((box) => box.unit === unit);
+  const side = entry?.layout === "left" ? "right" : entry?.layout === "right" ? "left" : null;
+  const partner = side ? [...mockBoxes.boxes].reverse().find((box) => box.unit !== unit && box.layout === side) : undefined;
+  return partner ? [unit, partner.unit] : [unit];
+}
+function mockShowBox(unit: string): Promise<void> {
+  const entry = mockBoxes.boxes.find((box) => box.unit === unit);
+  if (!entry) return Promise.reject(new Error("This app has closed."));
+  if (entry.layout === "desktop") entry.layout = "boxed";
+  mockBoxes = { boxes: [...mockBoxes.boxes], shown: mockBoxGroup(unit) };
+  emitMock("apps:boxes", structuredClone(mockBoxes));
+  return Promise.resolve();
+}
+function mockOpenBox(id: string, layout: BoxLayout): Promise<void> {
+  const app = MOCK_DESKTOP_APPS.find((entry) => entry.id === id);
+  if (!app) return Promise.reject(new Error("This desktop app is unavailable."));
+  const lone = mockBoxes.shown.length === 1 ? mockBoxes.boxes.find((box) => box.unit === mockBoxes.shown[0]) : undefined;
+  const side = lone?.layout === "left" ? "right" : lone?.layout === "right" ? "left" : null;
+  const unit = `consoleplus-app-mock-${++mockBoxSeq}.service`;
+  mockBoxes.boxes.push({ unit, appId: id, name: app.name, icon: app.icon, address: null, layout: side ?? layout });
+  setTimeout(() => {
+    const entry = mockBoxes.boxes.find((box) => box.unit === unit);
+    if (!entry) return;
+    entry.address = `0x${mockBoxSeq}f00`;
+    emitMock("apps:boxes", structuredClone(mockBoxes));
+  }, 900);
+  return mockShowBox(unit);
+}
+export const app_boxes = (): Promise<BoxesView> => IS_MOCK
+  ? Promise.resolve(structuredClone(mockBoxes)) : invoke("app_boxes");
+export const set_app_box_frame = (layout: BoxLayout, frame: FrameRect): Promise<void> => IS_MOCK
+  ? Promise.resolve() : invoke("set_app_box_frame", { layout, frame });
+export async function set_app_box_layout(unit: string, layout: BoxLayout): Promise<void> {
+  if (!IS_MOCK) return invoke("set_app_box_layout", { unit, layout });
+  const partner = mockBoxGroup(unit)[1];
+  if (partner && layout !== "left" && layout !== "right") {
+    mockBoxes.boxes.find((box) => box.unit === partner)!.layout = "boxed";
+  }
+  const entry = mockBoxes.boxes.find((box) => box.unit === unit);
+  if (!entry) throw new Error("This app has closed.");
+  entry.layout = layout;
+  if (layout === "desktop") {
+    mockBoxes = { boxes: mockBoxes.boxes.map((box) => ({ ...box, layout: "desktop" })), shown: [] };
+    emitMock("apps:boxes", structuredClone(mockBoxes));
+    return;
+  }
+  return mockShowBox(unit);
+}
+export const show_app_box = (unit: string): Promise<void> => IS_MOCK
+  ? mockShowBox(unit) : invoke("show_app_box", { unit });
+export async function app_boxes_home(): Promise<void> {
+  if (!IS_MOCK) return invoke("app_boxes_home");
+  mockBoxes = { ...mockBoxes, shown: [] };
+  emitMock("apps:boxes", structuredClone(mockBoxes));
+}
+export async function open_app_box_menu(): Promise<void> {
+  if (!IS_MOCK) return invoke("open_app_box_menu");
+  if (mockBoxes.shown[0]) emitMock("apps:box-menu", mockBoxes.shown[0]);
+}
+export async function close_app_box(unit: string): Promise<void> {
+  if (!IS_MOCK) return invoke("close_app_box", { unit });
+  const entry = mockBoxes.boxes.find((box) => box.unit === unit);
+  if (!entry) return;
+  const wasShown = mockBoxes.shown.includes(unit);
+  const shown = mockBoxes.shown.filter((other) => other !== unit);
+  mockBoxes = { boxes: mockBoxes.boxes.filter((box) => box.unit !== unit), shown };
+  if (wasShown && shown[0]) mockBoxes.boxes.find((box) => box.unit === shown[0])!.layout = "boxed";
+  emitMock("apps:boxes", structuredClone(mockBoxes));
+  emitMock("apps:box-closed", { name: entry.name, opened: true });
+}
 export const switch_desktop_window = (address: string): Promise<void> => IS_MOCK
   ? Promise.resolve() : invoke("switch_desktop_window", { address });
 

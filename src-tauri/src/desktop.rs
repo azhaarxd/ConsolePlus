@@ -187,22 +187,50 @@ pub async fn launch_desktop_app(
     app: AppHandle,
     state: State<'_, AppState>,
     id: String,
+    layout: Option<crate::boxes::Layout>,
 ) -> Result<()> {
     crate::ensure_unlocked(&state)?;
-    if !list_apps().await?.iter().any(|app| app.id == id) {
-        return Err(error("This desktop app is unavailable."));
-    }
-    let _guard = state.running.lock().await;
-    // gtk-launch runs the entry's Exec line as its child, and GLib leaves that child in the
-    // unit's cgroup, so the unit lasts exactly as long as the app.
-    crate::launch::launch_app_unit(&["gtk-launch".into(), "--".into(), id]).await?;
-    // Leave the game unit alive and release shell input to the desktop app.
-    if std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE").is_some() {
-        crate::compositor::reset_hyprland_overlay(&state).await?;
-    }
-    crate::hide_window(&app, &state)?;
+    let listed = list_apps()
+        .await?
+        .into_iter()
+        .find(|app| app.id == id)
+        .ok_or_else(|| error("This desktop app is unavailable."))?;
+    let on_hyprland = std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE").is_some();
+    let before = if on_hyprland {
+        crate::platform::windows::addresses().await
+    } else {
+        Default::default()
+    };
+    let unit = {
+        let _guard = state.running.lock().await;
+        // gtk-launch runs the entry's Exec line as its child, and GLib leaves that child in
+        // the unit's cgroup, so the unit lasts exactly as long as the app.
+        let unit = crate::launch::launch_app_unit(&["gtk-launch".into(), "--".into(), id.clone()]).await?;
+        if on_hyprland {
+            crate::compositor::reset_hyprland_overlay(&state).await?;
+        }
+        unit
+    };
     crate::emit(&app, "game:overlay", false);
-    Ok(())
+    if !on_hyprland {
+        // Boxes need Hyprland to place windows; elsewhere the app opens as usual.
+        return crate::hide_window(&app, &state);
+    }
+    let icon = listed.icon.map(|path| {
+        state.app_icons.0.lock().unwrap().insert(id.clone(), path);
+        icon_url(&id)
+    });
+    crate::boxes::open(
+        &app,
+        unit,
+        id,
+        listed.name,
+        icon,
+        listed.wm_class,
+        before,
+        layout.unwrap_or_default(),
+    )
+    .await
 }
 
 #[derive(Deserialize, Serialize)]

@@ -1,4 +1,5 @@
 mod art;
+mod boxes;
 mod browser;
 mod compositor;
 mod controller;
@@ -66,6 +67,7 @@ struct AppState {
     volume_write: Mutex<()>,
     last_import: Mutex<Option<Instant>>,
     app_icons: desktop::AppIcons,
+    boxes: boxes::Boxes,
 }
 
 #[derive(Default)]
@@ -135,6 +137,7 @@ impl AppState {
             volume_write: Mutex::default(),
             last_import: Mutex::default(),
             app_icons: desktop::AppIcons::default(),
+            boxes: boxes::Boxes::default(),
         })
     }
 
@@ -528,17 +531,21 @@ async fn save_settings(state: State<'_, AppState>, mut s: Settings) -> Result<()
         .await
 }
 
-fn window(app: &AppHandle) -> Result<WebviewWindow> {
+pub(crate) fn window(app: &AppHandle) -> Result<WebviewWindow> {
     app.get_webview_window("main")
         .ok_or_else(|| DeckError::missing("Window", "main"))
 }
 
-fn window_error(error: tauri::Error) -> DeckError {
+pub(crate) fn window_error(error: tauri::Error) -> DeckError {
     DeckError::new("window", error.to_string())
 }
 
-fn hide_window(app: &AppHandle, state: &AppState) -> Result<()> {
+pub(crate) fn hide_window(app: &AppHandle, state: &AppState) -> Result<()> {
     let window = window(app)?;
+    if !state.boxes.view().boxes.is_empty() {
+        let app = app.clone();
+        tauri::async_runtime::spawn(async move { boxes::on_shell_hidden(&app).await });
+    }
     // Leaving fullscreen before hiding keeps the next Hyprland window interactive.
     let _ = window.set_fullscreen(false);
     if let Err(error) = window.hide() {
@@ -549,7 +556,9 @@ fn hide_window(app: &AppHandle, state: &AppState) -> Result<()> {
     Ok(())
 }
 
-async fn show_window(app: &AppHandle, state: &AppState, fullscreen: bool) -> Result<()> {
+pub(crate) async fn show_window(app: &AppHandle, state: &AppState, fullscreen: bool) -> Result<()> {
+    // Home covers the screen, so boxes wait out of sight.
+    boxes::park_all(app).await;
     let window = window(app)?;
     let hide_cursor = *state
         .cursor_hidden
@@ -615,7 +624,7 @@ async fn show_game_overlay(app: &AppHandle, state: &AppState) -> Result<()> {
     Ok(())
 }
 
-fn ensure_unlocked(state: &AppState) -> Result<()> {
+pub(crate) fn ensure_unlocked(state: &AppState) -> Result<()> {
     if state.ready.lock().unwrap().locked {
         return Err(DeckError::new(
             "locked",
@@ -749,6 +758,10 @@ pub(crate) fn wake_from_controller(app: &AppHandle) {
         if ensure_unlocked(&state).is_err() {
             return;
         }
+        if state.boxes.is_showing() && !state.shell_has_focus() {
+            boxes::open_menu(&app).await;
+            return;
+        }
         let running = state.running.lock().await;
         if let Some(session) = running.as_ref() {
             if !state.ready.lock().unwrap().game_mapped {
@@ -782,6 +795,10 @@ pub(crate) fn go_home_from_controller(app: &AppHandle) {
     tauri::async_runtime::spawn(async move {
         let state = app.state::<AppState>();
         if ensure_unlocked(&state).is_err() {
+            return;
+        }
+        if state.boxes.is_showing() {
+            boxes::go_home(&app).await;
             return;
         }
         let running = state.running.lock().await;
@@ -912,6 +929,10 @@ pub fn run() {
                     toggle(app).await
                 } else {
                     let state = app.state::<AppState>();
+                    if state.boxes.is_showing() && !state.shell_has_focus() {
+                        boxes::open_menu(&app).await;
+                        return;
+                    }
                     let running = state.running.lock().await;
                     if running.is_some() {
                         drop(running);
@@ -1054,6 +1075,13 @@ pub fn run() {
             notifications::desktop_notifications,
             desktop::desktop_apps,
             desktop::launch_desktop_app,
+            boxes::app_boxes,
+            boxes::set_app_box_frame,
+            boxes::set_app_box_layout,
+            boxes::show_app_box,
+            boxes::app_boxes_home,
+            boxes::open_app_box_menu,
+            boxes::close_app_box,
             desktop::desktop_windows,
             desktop::switch_desktop_window,
             desktop::displays,

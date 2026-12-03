@@ -4,6 +4,7 @@
   import { onMount, tick } from "svelte";
   import * as api from "../../api";
   import type { AppGroup, DesktopApp, DesktopWindow } from "../../api";
+  import type { AppBox } from "../../types";
   import { focusManager, focusable } from "../../focus.svelte";
   import { deck } from "../../state/deck.svelte";
   import { playSelect } from "../../sound";
@@ -34,6 +35,19 @@
     return [...pinned, ...list.filter((app) => !deck.appPins.includes(app.id))];
   });
   const focused = $derived(byId.get(deck.focusedAppId));
+  /** Open Now: apps in boxes first, then other windows (outside the Console+ session). */
+  const openNow = $derived.by(() => {
+    const boxed = new Set(deck.appBoxes.map((box) => box.address).filter(Boolean));
+    const loose = windows.filter((win) => !boxed.has(win.address) && win.class !== "consoleplus");
+    return [
+      ...deck.appBoxes.map((box) => ({ kind: "box" as const, key: box.unit, box })),
+      ...loose.map((win) => ({ kind: "window" as const, key: win.address, win })),
+    ].slice(0, 4);
+  });
+
+  function openBox(box: AppBox) {
+    deck.returnToBox(box.unit);
+  }
 
   onMount(() => {
     if (!deck.desktopAppsLoaded) void deck.loadDesktopApps();
@@ -89,21 +103,31 @@
   </nav>
 
   <div class="scroll">
-    {#if filter === "all" && windows.length > 0}
+    {#if filter === "all" && openNow.length > 0}
       <section aria-label="Open now">
         <h2>Open Now</h2>
         <div class="strip">
-          {#each windows.slice(0, COLUMNS) as win, col (win.address)}
-            <button
-              class="window ps-focus"
-              use:focusable={{
-                id: `app-window-${win.address}`, scope: "main", zone: "apps", row: 1, col,
-                onSelect: () => { playSelect(); void api.switch_desktop_window(win.address); },
-              }}
-            >
-              <strong>{win.title || win.class}</strong>
-              <span>{win.class}</span>
-            </button>
+          {#each openNow as item, col (item.key)}
+            {#if item.kind === "box"}
+              <button
+                class="window ps-focus"
+                use:focusable={{ id: `app-box-${item.box.unit}`, scope: "main", zone: "apps", row: 1, col, onSelect: () => openBox(item.box) }}
+              >
+                <strong>{item.box.name}</strong>
+                <span>{item.box.layout === "desktop" ? "Desktop window" : item.box.layout === "full" ? "Full screen" : "In a box"}</span>
+              </button>
+            {:else}
+              <button
+                class="window ps-focus"
+                use:focusable={{
+                  id: `app-window-${item.win.address}`, scope: "main", zone: "apps", row: 1, col,
+                  onSelect: () => { playSelect(); void api.switch_desktop_window(item.win.address); },
+                }}
+              >
+                <strong>{item.win.title || item.win.class}</strong>
+                <span>{item.win.class}</span>
+              </button>
+            {/if}
           {/each}
         </div>
       </section>
@@ -166,11 +190,13 @@
         <span id="apps-focused-description">{focused.description ?? ""}</span>
       {/if}
     </div>
-    <ActionHints hints={[
-      { button: "cross", label: "Open" },
-      { button: "options", label: deck.appPins.includes(deck.focusedAppId) ? "Unpin" : "Pin" },
-      { button: "l1", label: "Media" },
-    ]} />
+    {#if deck.shownBoxes.length === 0}
+      <ActionHints hints={[
+        { button: "cross", label: "Open" },
+        { button: "options", label: deck.appPins.includes(deck.focusedAppId) ? "Unpin" : "Pin" },
+        { button: "l1", label: "Media" },
+      ]} />
+    {/if}
   </footer>
 </div>
 

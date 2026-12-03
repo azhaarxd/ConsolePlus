@@ -6,6 +6,12 @@ import {
   IS_MOCK,
   desktop_apps,
   launch_desktop_app,
+  app_boxes,
+  app_boxes_home,
+  close_app_box,
+  open_app_box_menu,
+  set_app_box_layout,
+  show_app_box,
   type DesktopApp,
   activate_mock_home_events,
   add_game,
@@ -56,6 +62,9 @@ import {
 } from "../sound";
 import { HOME_INTRO_SWEEP_AT_SECONDS } from "../homeIntroTiming";
 import type {
+  AppBox,
+  BoxLayout,
+  BoxesView,
   ControllerButton,
   ControllerLink,
   FoundGame,
@@ -354,6 +363,13 @@ class ConsolePlusStore {
   focusedAppId = $state<string>("");
   appPins = $state<string[]>(loadLocalJson<string[]>("consoleplus.appPins", []));
   appRecent = $state<string[]>(loadLocalJson<string[]>("consoleplus.appRecent", []));
+  /** Open desktop apps and which of them are on screen (see boxes.rs). */
+  appBoxes = $state<AppBox[]>([]);
+  shownBoxes = $state<string[]>([]);
+  /** The box menu, drawn over the box after PS or a click on its frame. */
+  boxMenuOpen = $state(false);
+  /** Per app: open it full screen or in a box. */
+  appLayouts = $state<Record<string, "boxed" | "full">>(loadLocalJson("consoleplus.appLayouts", {}));
   nowPlaying = $state<NowPlaying>(null);
 
   systemStatus = $state<SystemStatus>({
@@ -656,6 +672,11 @@ class ConsolePlusStore {
         this.desktopNotifications = this.desktopNotifications.filter((item) => item.id !== id);
       }),
       listen_event("session:locked", (locked) => { this.sessionLocked = locked; }),
+      listen_event("apps:boxes", (view) => this.applyBoxes(view)),
+      listen_event("apps:box-menu", () => this.showBoxMenu()),
+      listen_event("apps:box-closed", ({ name, opened }) => {
+        if (!opened) this.pushToast({ kind: "info", title: `${name} didn't open a window`, subtitle: "It may have opened in an app that was already running." });
+      }),
       listen_event("deck:shown", (visible) => {
         this.windowRevealed = visible;
         if (visible) this.revealControllerNotice();
@@ -667,6 +688,7 @@ class ConsolePlusStore {
       this.desktopNotifications = [...this.desktopNotifications, ...items.filter((item) => !known.has(item.id))].slice(0, 40);
     }).catch(() => {});
     void running_game().then((id) => { if (id) this.attachRecoveredGame(id); }).catch(() => {});
+    void app_boxes().then((view) => this.applyBoxes(view)).catch(() => {});
     const version = linkVersion;
     get_controller_link()
       .then((link) => {
@@ -975,10 +997,82 @@ class ConsolePlusStore {
   async openDesktopApp(app: DesktopApp): Promise<void> {
     this.appRecent = [app.id, ...this.appRecent.filter((id) => id !== app.id)].slice(0, 8);
     saveLocalJson("consoleplus.appRecent", this.appRecent);
+    // Already open: show its box rather than starting a second copy.
+    const open = this.appBoxes.find((box) => box.appId === app.id);
+    if (open) {
+      void this.runBoxAction(() => show_app_box(open.unit));
+      return;
+    }
+    const layout = this.appLayouts[app.id] ?? (app.group === "games" ? "full" : "boxed");
     try {
-      await launch_desktop_app(app.id);
+      await launch_desktop_app(app.id, layout);
     } catch (error) {
       this.pushToast({ kind: "info", title: `${app.name} couldn't open`, subtitle: String(error) });
+    }
+  }
+
+  private applyBoxes(view: BoxesView): void {
+    this.appBoxes = view.boxes;
+    this.shownBoxes = view.shown;
+    if (view.shown.length === 0) this.hideBoxMenu();
+    else if (this.overlay !== null) this.closeAllOverlays();
+  }
+
+  /** Called when the backend raised the shell over the box, or the shell was clicked. */
+  showBoxMenu(): void {
+    if (this.shownBoxes.length === 0 || this.boxMenuOpen) return;
+    this.boxMenuOpen = true;
+    playControlCenter(true);
+    focusManager.pushScope("box", "box-menu-return");
+  }
+
+  private hideBoxMenu(): void {
+    if (!this.boxMenuOpen) return;
+    this.boxMenuOpen = false;
+    focusManager.popScope("box");
+  }
+
+  openBoxMenu(): void {
+    if (this.shownBoxes.length === 0) return;
+    void open_app_box_menu().catch((error) => this.reportCommandError("Couldn't open the app menu", error));
+  }
+
+  /** Back to the app: the box comes forward again and gets the keyboard. */
+  returnToBox(unit = this.shownBoxes[0]): void {
+    if (!unit) return;
+    playBack();
+    this.hideBoxMenu();
+    void this.runBoxAction(() => show_app_box(unit));
+  }
+
+  setBoxLayout(unit: string, layout: BoxLayout): void {
+    const box = this.appBoxes.find((entry) => entry.unit === unit);
+    if (box && (layout === "boxed" || layout === "full")) {
+      this.appLayouts = { ...this.appLayouts, [box.appId]: layout };
+      saveLocalJson("consoleplus.appLayouts", this.appLayouts);
+    }
+    playSelect();
+    this.hideBoxMenu();
+    void this.runBoxAction(() => set_app_box_layout(unit, layout));
+  }
+
+  boxesHome(): void {
+    playSelect();
+    this.hideBoxMenu();
+    void this.runBoxAction(() => app_boxes_home());
+  }
+
+  closeBox(unit: string): void {
+    playSelect();
+    this.hideBoxMenu();
+    void this.runBoxAction(() => close_app_box(unit));
+  }
+
+  private async runBoxAction(action: () => Promise<void>): Promise<void> {
+    try {
+      await action();
+    } catch (error) {
+      this.reportCommandError("Couldn't change the app", error);
     }
   }
 
@@ -1498,6 +1592,20 @@ class ConsolePlusStore {
       return;
     }
     if (this.stage === "main" && !this.suspendedForGame && (this.homeIntroPhase === "pre" || this.homeIntroPhase === "sweep")) return;
+
+    if (this.stage === "main" && this.shownBoxes.length > 0) {
+      if (button === "ps") {
+        if (this.boxMenuOpen) this.returnToBox();
+        else this.openBoxMenu();
+        return;
+      }
+      if (button === "circle" && this.boxMenuOpen) {
+        this.returnToBox();
+        return;
+      }
+      // Without the menu the box has the screen; only the menu takes input.
+      if (!this.boxMenuOpen) return;
+    }
 
     if (this.suspendedForGame) {
       if (button === "ps") {

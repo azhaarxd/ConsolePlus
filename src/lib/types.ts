@@ -103,4 +103,24 @@ export type ConsolePlusEventMap = {
   "display:expired": string;
   "desktop:notification": { id: number; app: string; title: string; body: string };
   "desktop:notification-closed": number;
+  "apps:boxes": BoxesView;
+  "apps:box-menu": string;
+  "apps:box-closed": { name: string; opened: boolean };
 };
+
+/** How a desktop app's window sits in Console+: in a frame, full screen, snapped to one half
+ *  of the screen, or (outside the Console+ session) back on the desktop as a normal window. */
+export type BoxLayout = "boxed" | "full" | "left" | "right" | "desktop";
+export interface AppBox {
+  unit: string; appId: string; name: string; icon: string | null;
+  /** The app's window, once it has opened one. */
+  address: string | null;
+  layout: BoxLayout;
+}
+export interface BoxesView {
+  /** In the order they were opened. */
+  boxes: AppBox[];
+  /** Units on screen, the active one first; two when a pair is snapped side by side. */
+  shown: string[];
+}
+export interface FrameRect { x: number; y: number; width: number; height: number }
