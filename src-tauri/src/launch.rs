@@ -1,0 +1,703 @@
+use crate::{
+    model::{DeckError, Game, GameEvent, MediaApp, Result, Source},
+    storage, system, AppState,
+};
+use chrono::Utc;
+use futures_util::StreamExt;
+use std::{
+    collections::BTreeMap,
+    os::unix::fs::PermissionsExt,
+    path::{Path, PathBuf},
+    time::{Duration, Instant},
+};
+use tauri::{AppHandle, Manager};
+use tokio::process::Command;
+use uuid::Uuid;
+use zbus::{zvariant::OwnedObjectPath, Connection, Proxy};
+
+const SYSTEMD: &str = "org.freedesktop.systemd1";
+const SYSTEMD_PATH: &str = "/org/freedesktop/systemd1";
+const MANAGER: &str = "org.freedesktop.systemd1.Manager";
+const UNIT: &str = "org.freedesktop.systemd1.Unit";
+
+// Keep session services such as the compositor's portals on the host bus.
+const LUTRIS_BUS_CONFIG: &str = r#"<busconfig>
+    <type>session</type>
+    <keep_umask/>
+    <listen>unix:tmpdir=/tmp</listen>
+    <auth>EXTERNAL</auth>
+    <policy context="default">
+        <allow send_destination="*"/>
+        <allow receive_sender="*"/>
+        <allow own="*"/>
+    </policy>
+</busconfig>"#;
+
+#[derive(Clone, serde::Deserialize, serde::Serialize)]
+pub(crate) struct RunningSession {
+    pub id: String,
+    pub unit: String,
+    session: String,
+    started_at: i64,
+    keyboard: bool,
+    #[serde(skip)]
+    closing: bool,
+}
+
+pub fn command_parts(command: &str) -> Result<Vec<String>> {
+    shlex::split(command)
+        .filter(|parts| parts.first().is_some_and(|part| !part.is_empty()))
+        .ok_or_else(|| {
+            DeckError::new(
+                "invalidCommand",
+                "Enter a launch command with balanced quotes.",
+            )
+        })
+}
+
+pub async fn close_game(state: &AppState) -> Result<()> {
+    crate::ensure_unlocked(state)?;
+    let mut running = state.running.lock().await;
+    if let Some(session) = running.as_mut() {
+        system::output("systemctl", &["--user", "stop", &session.unit]).await?;
+        session.closing = true;
+    }
+    Ok(())
+}
+
+pub async fn launch_game(app: &AppHandle, id: String, keyboard: bool) -> Result<()> {
+    let state = app.state::<AppState>();
+    crate::ensure_unlocked(&state)?;
+    let mut running = state.running.lock().await;
+    if running.is_some() {
+        return Err(DeckError::new("gameRunning", "A game is already running."));
+    }
+    let game_id = id.clone();
+    let game = state
+        .store
+        .run(move |db| Ok(storage::game(db, &game_id)?.0))
+        .await?;
+    let session = Uuid::new_v4().simple().to_string();
+    let unit = format!("playdeck-game-{session}.service");
+    let mut command = game_command(&state, &game, &unit).await?;
+    let started_at = Utc::now();
+    let tracking = RunningSession {
+        id,
+        unit,
+        session,
+        started_at: started_at.timestamp(),
+        keyboard,
+        closing: false,
+    };
+    let journal = recovery_file();
+    if let Some(path) = &journal {
+        let temporary = path.with_extension("tmp");
+        tokio::fs::write(&temporary, serde_json::to_vec(&tracking)?).await?;
+        tokio::fs::rename(temporary, path).await?;
+    }
+    if let Err(error) = system::checked("systemd-run", &mut command).await {
+        if let Some(path) = journal {
+            let _ = tokio::fs::remove_file(path).await;
+        }
+        return Err(error);
+    }
+    *running = Some(tracking.clone());
+    drop(running);
+    monitor_game(app.clone(), tracking, false);
+    Ok(())
+}
+
+fn recovery_file() -> Option<PathBuf> {
+    if !crate::is_console_session() {
+        return None;
+    }
+    let signature = std::env::var("HYPRLAND_INSTANCE_SIGNATURE").ok()?;
+    if signature.is_empty()
+        || !signature
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_')
+    {
+        return None;
+    }
+    Some(
+        PathBuf::from(std::env::var_os("XDG_RUNTIME_DIR")?)
+            .join("hypr")
+            .join(signature)
+            .join("playdeck-game.json"),
+    )
+}
+
+pub(crate) async fn recover_game(app: &AppHandle) -> bool {
+    let Some(path) = recovery_file() else {
+        return false;
+    };
+    let Ok(raw) = tokio::fs::read(&path).await else {
+        return false;
+    };
+    let Ok(tracking) = serde_json::from_slice::<RunningSession>(&raw) else {
+        return false;
+    };
+    if Uuid::parse_str(&tracking.session).is_err()
+        || tracking.unit != format!("playdeck-game-{}.service", tracking.session)
+    {
+        return false;
+    }
+    let state = app.state::<AppState>();
+    let mut running = state.running.lock().await;
+    if running.is_some() {
+        return true;
+    }
+    if system::output(
+        "systemctl",
+        &["--user", "is-active", "--quiet", &tracking.unit],
+    )
+    .await
+    .is_err()
+    {
+        let _ = tokio::fs::remove_file(path).await;
+        return false;
+    }
+    let address = crate::compositor::game_window(&tracking.unit).await;
+    let id = tracking.id.clone();
+    if state
+        .store
+        .run(move |db| storage::game(db, &id).map(|_| ()))
+        .await
+        .is_err()
+    {
+        return false;
+    }
+    let mapped = address.is_some();
+    if mapped {
+        state.set_playing(true, tracking.keyboard);
+        *state.game_window.lock().unwrap() = address;
+        state.activity(|activity| activity.game_mapped = true);
+    }
+    *running = Some(tracking.clone());
+    drop(running);
+    monitor_game(app.clone(), tracking, mapped);
+    true
+}
+
+fn monitor_game(app: AppHandle, tracking: RunningSession, recovered: bool) {
+    tauri::async_runtime::spawn(async move {
+        let RunningSession {
+            id,
+            unit,
+            session,
+            started_at,
+            keyboard,
+            ..
+        } = tracking;
+        let started_at = chrono::DateTime::from_timestamp(started_at, 0).unwrap_or_else(Utc::now);
+        let already_elapsed = (Utc::now() - started_at).to_std().unwrap_or_default();
+        let start = Instant::now();
+        let state = app.state::<AppState>();
+        let mut exit = std::pin::pin!(wait_for_exit(&state, &unit));
+        let mut started = recovered;
+        if !started {
+            let on_hyprland = std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE").is_some();
+            let mut window = std::pin::pin!(async {
+                if on_hyprland {
+                    Some(wait_for_game_window(&unit).await)
+                } else {
+                    None
+                }
+            });
+            let mut slow = std::pin::pin!(tokio::time::sleep(
+                WINDOW_WAIT.saturating_sub(already_elapsed),
+            ));
+            let mut notified = false;
+            let found = loop {
+                tokio::select! {
+                    biased;
+                    _ = &mut exit => break None,
+                    address = &mut window => break Some(address),
+                    _ = &mut slow, if !notified => {
+                        notified = true;
+                        crate::emit(&app, "game:waiting", id.clone());
+                    }
+                }
+            };
+            if let Some(address) = found {
+                let guard = state.running.lock().await;
+                if guard.as_ref().is_some_and(|game| !game.closing) {
+                    started = true;
+                    state.set_playing(true, keyboard);
+                    *state.game_window.lock().unwrap() = address.clone();
+                    state.activity(|activity| activity.game_mapped = true);
+                    crate::emit(
+                        &app,
+                        "game:started",
+                        GameEvent {
+                            id: id.clone(),
+                            session_minutes: None,
+                        },
+                    );
+                    if let Err(error) = crate::hide_window(&app, &state) {
+                        eprintln!("PlayDeck: hiding launcher: {error}");
+                    }
+                    if let Some(address) = address {
+                        focus_game_window(&address).await;
+                    }
+                }
+                drop(guard);
+                exit.await;
+            }
+        } else {
+            exit.await;
+        }
+
+        let mut running = state.running.lock().await;
+        let closed = running.as_ref().is_some_and(|game| game.closing);
+        if let Some(path) = recovery_file() {
+            let _ = tokio::fs::remove_file(path).await;
+        }
+        *state.game_window.lock().unwrap() = None;
+        *running = None;
+        state.set_playing(false, false);
+
+        if started {
+            let elapsed = already_elapsed.saturating_add(start.elapsed());
+            let game_id = id.clone();
+            let minutes = match state
+                .store
+                .run(move |db| storage::record_session(db, &game_id, &session, started_at, elapsed))
+                .await
+            {
+                Ok(minutes) => minutes,
+                Err(error) => {
+                    eprintln!("PlayDeck: recording playtime: {error}");
+                    0
+                }
+            };
+            crate::emit(
+                &app,
+                "game:exited",
+                GameEvent {
+                    id,
+                    session_minutes: Some(minutes),
+                },
+            );
+            if let Err(error) = crate::show_window(&app, &state, true).await {
+                eprintln!("PlayDeck: restoring window after game: {error}");
+            }
+        } else {
+            crate::emit(&app, "game:launch-ended", LaunchEnded { id, closed });
+        }
+    });
+}
+
+const WINDOW_WAIT: Duration = Duration::from_secs(30);
+
+#[derive(Clone, serde::Serialize)]
+pub struct TrackedGame {
+    id: String,
+    mapped: bool,
+    waiting: bool,
+}
+
+#[derive(Clone, serde::Serialize)]
+struct LaunchEnded {
+    id: String,
+    closed: bool,
+}
+
+#[tauri::command]
+pub async fn running_game(state: tauri::State<'_, AppState>) -> Result<Option<TrackedGame>> {
+    Ok(state.running.lock().await.as_ref().map(|game| {
+        let mapped = state.ready.lock().unwrap().game_mapped;
+        TrackedGame {
+            id: game.id.clone(),
+            mapped,
+            waiting: !mapped
+                && Utc::now().timestamp() - game.started_at >= WINDOW_WAIT.as_secs() as i64,
+        }
+    }))
+}
+
+async fn wait_for_game_window(unit: &str) -> String {
+    loop {
+        if let Some(address) = crate::compositor::game_window(unit).await {
+            return address;
+        }
+        tokio::time::sleep(Duration::from_millis(500)).await;
+    }
+}
+
+pub(crate) async fn focus_game_window(address: &str) {
+    if let Err(error) = crate::compositor::focus_client(address).await {
+        eprintln!("PlayDeck: focusing game: {error}");
+    }
+}
+
+async fn game_command(state: &AppState, game: &Game, unit: &str) -> Result<Command> {
+    let mut argv = command_parts(&game.data.launch_cmd)?;
+    let mut environment = desktop_environment()?;
+    if let Some(custom) = &game.data.env {
+        for (name, value) in custom {
+            if !valid_env_name(name) || value.contains('\0') {
+                return Err(DeckError::new(
+                    "invalidEnv",
+                    format!("Invalid environment variable {name}."),
+                ));
+            }
+            environment.insert(name.clone(), value.clone());
+        }
+    }
+    let working_dir = match game.data.working_dir.as_deref() {
+        Some(path) if !path.trim().is_empty() => absolute_path(path)?,
+        _ => crate::home()?,
+    };
+    if !tokio::fs::metadata(&working_dir)
+        .await
+        .is_ok_and(|meta| meta.is_dir())
+    {
+        return Err(DeckError::new(
+            "workingDirectory",
+            format!(
+                "Working directory {} does not exist.",
+                working_dir.display()
+            ),
+        ));
+    }
+    let path = environment
+        .get("PATH")
+        .map(String::as_str)
+        .unwrap_or("/usr/bin");
+    let native_lutris = Path::new(&argv[0])
+        .file_name()
+        .is_some_and(|name| name == "lutris")
+        && matches!(game.data.source, Source::Lutris)
+        && argv.iter().any(|arg| arg.starts_with("lutris:rungameid/"));
+    argv[0] = executable(&argv[0], path, &working_dir)
+        .await?
+        .to_string_lossy()
+        .into_owned();
+    // An existing GtkApplication can handle this URI in its own cgroup.
+    if native_lutris && lutris_is_open(state).await {
+        let private_bus = executable("dbus-run-session", path, &working_dir).await?;
+        let directory = state.artwork.directory();
+        tokio::fs::create_dir_all(directory).await?;
+        let config = directory.with_file_name("lutris-dbus.conf");
+        tokio::fs::write(&config, LUTRIS_BUS_CONFIG).await?;
+        argv.splice(
+            0..0,
+            [
+                private_bus.to_string_lossy().into_owned(),
+                format!("--config-file={}", config.display()),
+                "--".into(),
+            ],
+        );
+    }
+    if game.data.use_gamescope {
+        let wrapper = executable("gamescope", path, &working_dir).await?;
+        let mut wrapped = vec![wrapper.to_string_lossy().into_owned()];
+        if let Some(args) = game
+            .data
+            .gamescope_args
+            .as_deref()
+            .filter(|args| !args.trim().is_empty())
+        {
+            wrapped.extend(shlex::split(args).ok_or_else(|| {
+                DeckError::new("gamescope", "Check the quotes in the gamescope arguments.")
+            })?);
+        }
+        if wrapped.last().is_none_or(|arg| arg != "--") {
+            wrapped.push("--".into());
+        }
+        wrapped.extend(argv);
+        argv = wrapped;
+    }
+
+    let mut command = Command::new("systemd-run");
+    command
+        .args([
+            "--user",
+            "--quiet",
+            "--collect",
+            "--expand-environment=no",
+            "--property=Type=exec",
+            "--property=ExitType=cgroup",
+            "--property=TimeoutStopSec=5s",
+        ])
+        .arg(format!("--unit={unit}"))
+        .arg("--working-directory")
+        .arg(working_dir);
+    for (key, value) in environment {
+        command.arg(format!("--setenv={key}={value}"));
+    }
+    command.arg("--").args(argv);
+    Ok(command)
+}
+
+fn valid_env_name(name: &str) -> bool {
+    let mut bytes = name.bytes();
+    bytes
+        .next()
+        .is_some_and(|byte| byte == b'_' || byte.is_ascii_alphabetic())
+        && bytes.all(|byte| byte == b'_' || byte.is_ascii_alphanumeric())
+}
+
+fn desktop_environment() -> Result<BTreeMap<String, String>> {
+    let mut environment = BTreeMap::new();
+    for name in [
+        "PATH",
+        "LANG",
+        "DISPLAY",
+        "WAYLAND_DISPLAY",
+        "XAUTHORITY",
+        "XDG_RUNTIME_DIR",
+        "XDG_SESSION_TYPE",
+        "XDG_CURRENT_DESKTOP",
+        "XDG_SESSION_DESKTOP",
+        "XDG_CONFIG_HOME",
+        "XDG_CACHE_HOME",
+        "XDG_DATA_HOME",
+        "XDG_DATA_DIRS",
+        "DBUS_SESSION_BUS_ADDRESS",
+        "HYPRLAND_INSTANCE_SIGNATURE",
+        "SSH_AUTH_SOCK",
+        "PULSE_SERVER",
+        "PIPEWIRE_REMOTE",
+        "SDL_VIDEODRIVER",
+        "SDL_AUDIODRIVER",
+        "DRI_PRIME",
+        "__NV_PRIME_RENDER_OFFLOAD",
+        "__GLX_VENDOR_LIBRARY_NAME",
+        "__VK_LAYER_NV_optimus",
+        "VK_DRIVER_FILES",
+    ] {
+        if let Ok(value) = std::env::var(name) {
+            environment.insert(name.to_string(), value);
+        }
+    }
+    environment
+        .entry("PATH".into())
+        .or_insert("/usr/local/bin:/usr/bin".into());
+    environment.insert("HOME".into(), crate::home()?.to_string_lossy().into_owned());
+    Ok(environment)
+}
+
+async fn lutris_is_open(state: &AppState) -> bool {
+    matches!(
+        tokio::time::timeout(Duration::from_millis(500), async {
+            let bus = state.buses.session().await?;
+            let proxy = zbus::fdo::DBusProxy::new(bus).await?;
+            proxy
+                .name_has_owner(
+                    zbus::names::BusName::try_from("net.lutris.Lutris")
+                        .map_err(zbus::Error::from)?,
+                )
+                .await
+        })
+        .await,
+        Ok(Ok(true))
+    )
+}
+
+async fn wait_for_exit(state: &AppState, unit: &str) {
+    if let Ok(bus) = state.buses.session().await {
+        if watch_unit(bus, unit).await.is_ok() {
+            return;
+        }
+    }
+    loop {
+        let output = tokio::time::timeout(
+            Duration::from_secs(4),
+            Command::new("systemctl")
+                .args(["--user", "is-active", unit])
+                .kill_on_drop(true)
+                .output(),
+        )
+        .await;
+        if let Ok(Ok(output)) = output {
+            if matches!(
+                String::from_utf8_lossy(&output.stdout).trim(),
+                "inactive" | "failed" | "unknown"
+            ) {
+                return;
+            }
+        }
+        tokio::time::sleep(Duration::from_secs(3)).await;
+    }
+}
+
+async fn watch_unit(bus: &Connection, name: &str) -> zbus::Result<()> {
+    let manager = Proxy::new(bus, SYSTEMD, SYSTEMD_PATH, MANAGER).await?;
+    // Systemd emits state changes only to subscribers. The shared connection can already be subscribed.
+    manager.call::<_, _, ()>("Subscribe", &()).await.or_else(|error| {
+        if matches!(&error, zbus::Error::MethodError(name, _, _) if name.as_str() == "org.freedesktop.systemd1.AlreadySubscribed") {
+            Ok(())
+        } else {
+            Err(error)
+        }
+    })?;
+    let path: OwnedObjectPath = match manager.call("GetUnit", &(name,)).await {
+        Ok(path) => path,
+        Err(zbus::Error::MethodError(name, _, _))
+            if name.as_str() == "org.freedesktop.systemd1.NoSuchUnit" =>
+        {
+            return Ok(())
+        }
+        Err(error) => return Err(error),
+    };
+    let proxy = Proxy::new(bus, SYSTEMD, path, UNIT).await?;
+    let mut states = proxy
+        .receive_property_changed::<String>("ActiveState")
+        .await;
+    loop {
+        let active = tokio::time::timeout(Duration::from_secs(30), states.next()).await;
+        let status = match active {
+            Ok(Some(event)) => event.get().await?,
+            Ok(None) => {
+                return Err(zbus::Error::Failure(
+                    "The systemd event stream closed.".into(),
+                ))
+            }
+            Err(_) => {
+                if matches!(manager.call::<_, _, OwnedObjectPath>("GetUnit", &(name,)).await,
+                    Err(zbus::Error::MethodError(name, _, _)) if name.as_str() == "org.freedesktop.systemd1.NoSuchUnit")
+                {
+                    return Ok(());
+                }
+                continue;
+            }
+        };
+        if matches!(status.as_str(), "inactive" | "failed") {
+            return Ok(());
+        }
+    }
+}
+
+fn absolute_path(raw: &str) -> Result<PathBuf> {
+    if let Some(path) = raw.strip_prefix("~/") {
+        return Ok(crate::home()?.join(path));
+    }
+    let path = PathBuf::from(raw);
+    if path.is_absolute() {
+        return Ok(path);
+    }
+    Ok(crate::home()?.join(path))
+}
+
+async fn executable(name: &str, path: &str, cwd: &Path) -> Result<PathBuf> {
+    let locations = if let Some(relative) = name.strip_prefix("~/") {
+        vec![crate::home()?.join(relative)]
+    } else if name.contains('/') {
+        vec![cwd.join(name)]
+    } else {
+        std::env::split_paths(path)
+            .map(|dir| cwd.join(dir).join(name))
+            .collect()
+    };
+    for location in locations {
+        if tokio::fs::metadata(&location)
+            .await
+            .is_ok_and(|metadata| metadata.is_file() && metadata.permissions().mode() & 0o111 != 0)
+        {
+            return Ok(location);
+        }
+    }
+    Err(DeckError::new(
+        "missingExecutable",
+        format!("{name} is missing or is not executable."),
+    ))
+}
+
+pub async fn media_apps(config_home: &Path) -> Result<Vec<MediaApp>> {
+    let home = crate::home()?;
+    let path = std::env::var("PATH").unwrap_or_else(|_| "/usr/bin".into());
+    let spotify = if executable("spotify", &path, &home).await.is_ok() {
+        "spotify"
+    } else {
+        "flatpak run com.spotify.Client"
+    };
+    let mut browser = "chromium";
+    for candidate in [
+        "chromium",
+        "google-chrome-stable",
+        "brave",
+        "microsoft-edge-stable",
+        "google-chrome",
+    ] {
+        if executable(candidate, &path, &home).await.is_ok() {
+            browser = candidate;
+            break;
+        }
+    }
+    let mut apps = vec![
+        MediaApp {
+            id: "spotify".into(),
+            name: "Spotify".into(),
+            launch_cmd: spotify.into(),
+            icon: Some("/mock-art/media-spotify.svg".into()),
+        },
+        MediaApp {
+            id: "youtube".into(),
+            name: "YouTube".into(),
+            launch_cmd: format!("{browser} --app=https://www.youtube.com/"),
+            icon: Some("/mock-art/media-youtube.svg".into()),
+        },
+    ];
+    let file = config_home.join("playdeck/media-apps.json");
+    match tokio::fs::read(&file).await {
+        Ok(json) => {
+            let configured: Vec<MediaApp> = serde_json::from_slice(&json).map_err(|error| {
+                DeckError::new("mediaConfig", format!("Check {}: {error}", file.display()))
+            })?;
+            for app in configured {
+                if app.id.trim().is_empty() || app.name.trim().is_empty() {
+                    return Err(DeckError::new(
+                        "mediaConfig",
+                        "Custom media apps need an ID and a name.",
+                    ));
+                }
+                command_parts(&app.launch_cmd)?;
+                if let Some(index) = apps.iter().position(|entry| entry.id == app.id) {
+                    apps[index] = app;
+                } else {
+                    apps.push(app);
+                }
+            }
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => (),
+        Err(error) => return Err(error.into()),
+    }
+    Ok(apps)
+}
+
+pub async fn launch_media(app: &AppHandle, state: &AppState, id: &str) -> Result<()> {
+    let app_entry = media_apps(&state.config_home)
+        .await?
+        .into_iter()
+        .find(|entry| entry.id == id)
+        .ok_or_else(|| DeckError::missing("Media app", id))?;
+    let argv = command_parts(&app_entry.launch_cmd)?;
+    let home = crate::home()?;
+    let path = std::env::var("PATH").unwrap_or_else(|_| "/usr/bin".into());
+    let executable = executable(&argv[0], &path, &home).await?;
+    let mut child = Command::new(executable)
+        .args(&argv[1..])
+        .current_dir(home)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()?;
+    match tokio::time::timeout(Duration::from_millis(250), child.wait()).await {
+        Ok(Ok(status)) if !status.success() => {
+            return Err(DeckError::new(
+                "mediaLaunch",
+                format!("{} could not start ({status}).", app_entry.name),
+            ));
+        }
+        Ok(Err(error)) => return Err(error.into()),
+        Ok(Ok(_)) => (),
+        Err(_) => {
+            tauri::async_runtime::spawn(async move {
+                let _ = child.wait().await;
+            });
+        }
+    }
+    crate::hide_window(app, state)
+}

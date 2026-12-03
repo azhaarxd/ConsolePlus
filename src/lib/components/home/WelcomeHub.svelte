@@ -1,0 +1,496 @@
+<script lang="ts">
+  import { focusable } from "../../focus.svelte";
+  import { deck, type WelcomeWallpaper } from "../../state/deck.svelte";
+  import { playSelect } from "../../sound";
+  import ActionHints from "../common/ActionHints.svelte";
+  import ControllerBlueprint from "../common/ControllerBlueprint.svelte";
+
+  const cab = $derived(deck.trophyCabinet);
+  const battPct = $derived(deck.systemStatus.controller?.battery ?? 84);
+  const usedStorageGb = $derived(Math.min(760, 118 + deck.games.length * 64));
+  const totalStorageGb = 825; // Iconic PS5 825 GB custom NVMe SSD capacity
+  const storagePct = $derived(Math.round((usedStorageGb / totalStorageGb) * 100));
+
+  const WALLPAPER_LABELS: Record<WelcomeWallpaper, string> = {
+    cobalt: "PlayStation Cobalt",
+    golden: "Golden Spark Bokeh",
+    nebula: "Astro Galaxy",
+    shapes: "PlayStation Shapes",
+    obsidian: "Obsidian Smoke",
+  };
+
+  const recentGame = $derived(deck.orderedGames[0] ?? null);
+</script>
+
+<!-- Authentic 1:1 PS5 Welcome Hub Modular Bento Dashboard -->
+<section class="welcome-hub" aria-label="Welcome Hub">
+  <div class="welcome-head">
+    <div class="greeting">
+      <h1>Welcome, {deck.activeProfile.name}</h1>
+      <p>Customize your console space • {WALLPAPER_LABELS[deck.welcomeWallpaper]}</p>
+    </div>
+
+    <div class="welcome-actions">
+      <button
+        class="wp-pill ps-focus ps-has-frame"
+        style="--focus-radius: 999px"
+        use:focusable={{
+          id: "wh-wallpaper-btn",
+          scope: "main",
+          zone: "welcome-widgets",
+          row: 0,
+          col: 3,
+          upZone: "home-tiles",
+          onSelect: () => {
+            playSelect();
+            deck.cycleWelcomeWallpaper();
+          },
+        }}
+      >
+        <span class="ps-focus-frame" aria-hidden="true"></span>
+        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9">
+          <rect x="3" y="4" width="18" height="16" rx="3" />
+          <circle cx="8.5" cy="9.5" r="1.6" />
+          <path d="M21 15l-4.5-4.5L7 20" />
+        </svg>
+        <span>Change Background</span>
+      </button>
+    </div>
+  </div>
+
+  <div class="widgets-grid">
+    <!-- Widget 1: Console Storage (PS5 825GB Ultra-High Speed SSD) -->
+    <button
+      class="wh-widget ps-focus ps-has-frame"
+      style="--focus-radius: 16px"
+      use:focusable={{
+        id: "wh-storage",
+        scope: "main",
+        zone: "welcome-widgets",
+        row: 1,
+        col: 0,
+        upZone: "home-tiles",
+        onSelect: () => {
+          playSelect();
+          deck.openOverlay("game-library");
+        },
+      }}
+    >
+      <span class="ps-focus-frame" aria-hidden="true"></span>
+      <div class="w-top">
+        <span class="w-kicker">CONSOLE STORAGE</span>
+        <span class="w-sub">{deck.games.length} Games Installed</span>
+      </div>
+      <div class="w-bottom">
+        <div class="storage-vals">
+          <strong>{totalStorageGb - usedStorageGb} GB</strong>
+          <span>Free of {totalStorageGb} GB</span>
+        </div>
+        <div class="ps-bar">
+          <div class="ps-bar-fill" style="transform: scaleX({storagePct / 100})"></div>
+        </div>
+      </div>
+    </button>
+
+    <!-- Widget 2: Trophy Level & Platinum/Gold/Silver/Bronze Summary -->
+    <button
+      class="wh-widget is-wide ps-focus ps-has-frame"
+      style="--focus-radius: 16px"
+      use:focusable={{
+        id: "wh-trophies",
+        scope: "main",
+        zone: "welcome-widgets",
+        row: 1,
+        col: 1,
+        upZone: "home-tiles",
+        onSelect: () => {
+          playSelect();
+          deck.openOverlay("trophies", { trophyGameId: recentGame?.id ?? null });
+        },
+      }}
+    >
+      <span class="ps-focus-frame" aria-hidden="true"></span>
+      <div class="w-top">
+        <span class="w-kicker">TROPHIES</span>
+        <span class="lvl-pill">Level {cab.level}</span>
+      </div>
+
+      <div class="trophy-ranks-row">
+        <div class="rank-col">
+          <span class="cup is-plat">★</span>
+          <strong>{cab.totals.platinum}</strong>
+          <small>Platinum</small>
+        </div>
+        <div class="rank-col">
+          <span class="cup is-gold">●</span>
+          <strong>{cab.totals.gold}</strong>
+          <small>Gold</small>
+        </div>
+        <div class="rank-col">
+          <span class="cup is-silver">●</span>
+          <strong>{cab.totals.silver}</strong>
+          <small>Silver</small>
+        </div>
+        <div class="rank-col">
+          <span class="cup is-bronze">●</span>
+          <strong>{cab.totals.bronze}</strong>
+          <small>Bronze</small>
+        </div>
+      </div>
+
+      <div class="ps-bar">
+        <div class="ps-bar-fill is-gold" style="transform: scaleX({Math.max(0.08, cab.nextLevelPct / 100)})"></div>
+      </div>
+    </button>
+
+    <!-- Widget 3: DualSense Wireless Controller Battery -->
+    <button
+      class="wh-widget ps-focus ps-has-frame"
+      style="--focus-radius: 16px"
+      use:focusable={{
+        id: "wh-controller",
+        scope: "main",
+        zone: "welcome-widgets",
+        row: 1,
+        col: 2,
+        upZone: "home-tiles",
+        onSelect: () => {
+          playSelect();
+          deck.openOverlay("settings", { section: "controller" });
+        },
+      }}
+    >
+      <span class="ps-focus-frame" aria-hidden="true"></span>
+      <div class="w-top">
+        <span class="w-kicker">ACCESSORIES</span>
+        <span class="w-sub">
+          {deck.systemStatus.controller?.connected ? "Connected" : "Ready"}
+        </span>
+      </div>
+      <div class="ctrl-mini-art">
+        <ControllerBlueprint monochrome={false} />
+      </div>
+      <div class="w-bottom-inline">
+        <strong>DualSense</strong>
+        <span class="batt-pct">{battPct}%</span>
+      </div>
+    </button>
+
+    <!-- Widget 4: Recent Session / Playtime Resume -->
+    <button
+      class="wh-widget ps-focus ps-has-frame"
+      style="--focus-radius: 16px"
+      use:focusable={{
+        id: "wh-playtime",
+        scope: "main",
+        zone: "welcome-widgets",
+        row: 1,
+        col: 3,
+        upZone: "home-tiles",
+        onSelect: () => {
+          if (recentGame) {
+            deck.focusGameOnHome(recentGame.id);
+          }
+        },
+      }}
+    >
+      <span class="ps-focus-frame" aria-hidden="true"></span>
+      {#if recentGame?.art.hero || recentGame?.art.grid}
+        <img src={recentGame.art.hero ?? recentGame.art.grid} alt="" class="w-bg-art" />
+        <div class="w-bg-shade"></div>
+      {/if}
+      <div class="w-top">
+        <span class="w-kicker">RECENT ACTIVITY</span>
+        <span class="w-sub">{deck.totalPlaytimeHours}h Total</span>
+      </div>
+      <div class="w-bottom">
+        <strong class="recent-name">{recentGame?.title ?? "Add Your First Game"}</strong>
+        <span class="recent-cta">Jump Back In ›</span>
+      </div>
+    </button>
+  </div>
+
+  <div class="wh-hints">
+    <ActionHints
+      hints={[
+        { button: "cross", label: "Open Widget" },
+        { button: "triangle", label: "Change Background" },
+        { button: "ps", label: "Control Center" },
+      ]}
+    />
+  </div>
+</section>
+
+<style>
+  .welcome-hub {
+    position: relative;
+    z-index: 16;
+    margin-top: auto;
+    width: 100%;
+    padding: 0 var(--safe-x) 64px var(--focal-x);
+    display: flex;
+    flex-direction: column;
+    gap: 22px;
+    animation: whReveal 420ms var(--ease-ps-expo);
+  }
+
+  .welcome-head {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 24px;
+  }
+
+  .greeting h1 {
+    font-size: 38px;
+    font-weight: 300;
+    letter-spacing: -0.015em;
+    color: #ffffff;
+  }
+
+  .greeting p {
+    margin-top: 4px;
+    font-size: 15px;
+    font-weight: 300;
+    color: var(--text-secondary);
+  }
+
+  .wp-pill {
+    height: 42px;
+    padding: 0 18px;
+    border-radius: 999px;
+    background: var(--bg-pill-rest);
+    border: 1px solid var(--border-subtle);
+    backdrop-filter: blur(20px);
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    font-size: 13.5px;
+    font-weight: 500;
+    color: #ffffff;
+    cursor: pointer;
+  }
+
+  .wp-pill:global([data-focused="true"]) {
+    background: var(--bg-pill-focus);
+  }
+
+  .widgets-grid {
+    display: grid;
+    grid-template-columns: 1fr 1.45fr 1fr 1.1fr;
+    gap: 16px;
+  }
+
+  .wh-widget {
+    position: relative;
+    height: 196px;
+    padding: 18px 20px;
+    border-radius: 16px;
+    background: var(--bg-card);
+    border: 1px solid var(--border-subtle);
+    backdrop-filter: blur(26px);
+    box-shadow: 0 20px 44px rgba(0, 0, 0, 0.52);
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    text-align: left;
+    overflow: hidden;
+    cursor: pointer;
+  }
+
+  .wh-widget:global([data-focused="true"]) {
+    background: var(--bg-card-hover);
+  }
+
+  .w-bg-art {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    opacity: 0.42;
+  }
+
+  .w-bg-shade {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(180deg, rgba(14, 17, 24, 0.35) 0%, rgba(14, 17, 24, 0.92) 100%);
+  }
+
+  .w-top,
+  .w-bottom,
+  .w-bottom-inline,
+  .trophy-ranks-row {
+    position: relative;
+    z-index: 2;
+  }
+
+  .w-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .w-kicker {
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    color: var(--text-secondary);
+  }
+
+  .w-sub {
+    font-size: 12px;
+    font-weight: 300;
+    color: var(--text-muted);
+  }
+
+  .lvl-pill {
+    padding: 2px 9px;
+    border-radius: 999px;
+    background: rgba(242, 196, 78, 0.16);
+    border: 1px solid rgba(242, 196, 78, 0.4);
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--trophy-gold);
+  }
+
+  .w-bottom {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .storage-vals {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+  }
+
+  .storage-vals strong {
+    font-size: 28px;
+    font-weight: 300;
+    color: #ffffff;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .storage-vals span {
+    font-size: 12.5px;
+    color: var(--text-secondary);
+  }
+
+  .ps-bar {
+    position: relative;
+    z-index: 2;
+    width: 100%;
+    height: 6px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.14);
+    overflow: hidden;
+  }
+
+  .ps-bar-fill {
+    width: 100%;
+    height: 100%;
+    border-radius: 999px;
+    background: var(--ps-blue);
+    transform-origin: left center;
+  }
+
+  .ps-bar-fill.is-gold {
+    background: var(--trophy-gold);
+  }
+
+  .trophy-ranks-row {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+    margin: 6px 0;
+  }
+
+  .rank-col {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+  }
+
+  .cup {
+    font-size: 13px;
+    line-height: 1;
+  }
+  .cup.is-plat { color: var(--trophy-platinum); }
+  .cup.is-gold { color: var(--trophy-gold); }
+  .cup.is-silver { color: var(--trophy-silver); }
+  .cup.is-bronze { color: var(--trophy-bronze); }
+
+  .rank-col strong {
+    font-size: 22px;
+    font-weight: 400;
+    color: #ffffff;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .rank-col small {
+    font-size: 11px;
+    color: var(--text-muted);
+  }
+
+  .ctrl-mini-art {
+    position: relative;
+    z-index: 2;
+    width: 112px;
+    align-self: center;
+    margin: -4px 0;
+  }
+
+  .w-bottom-inline {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .w-bottom-inline strong {
+    font-size: 15px;
+    font-weight: 500;
+  }
+
+  .batt-pct {
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--ps-online);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .recent-name {
+    font-size: 18px;
+    font-weight: 500;
+    color: #ffffff;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .recent-cta {
+    font-size: 13px;
+    color: rgba(255, 255, 255, 0.8);
+  }
+
+  .wh-hints {
+    position: fixed;
+    right: var(--safe-x);
+    bottom: 24px;
+    z-index: 20;
+  }
+
+  @keyframes whReveal {
+    from {
+      opacity: 0;
+      transform: translate3d(0, 14px, 0);
+    }
+    to {
+      opacity: 1;
+      transform: translate3d(0, 0, 0);
+    }
+  }
+</style>

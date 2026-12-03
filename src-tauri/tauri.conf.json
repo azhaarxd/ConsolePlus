@@ -1,0 +1,61 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "PlayDeck",
+  "version": "0.1.0",
+  "identifier": "com.playdeck.launcher",
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "devUrl": "http://localhost:1420",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "PlayDeck",
+        "width": 1920,
+        "height": 1080,
+        "fullscreen": false,
+        "decorations": false,
+        "transparent": true,
+        "resizable": true,
+        "label": "main",
+        "visible": false
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost 'self' asset: http://asset.localhost; img-src 'self' asset: http://asset.localhost https: data:; media-src 'self' asset: http://asset.localhost https: data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; object-src 'none'; frame-src 'none'; base-uri 'none'",
+      "devCsp": null,
+      "assetProtocol": {
+        "enable": true,
+        "scope": []
+      }
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": [
+      "deb"
+    ],
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "category": "Game",
+    "shortDescription": "Fullscreen game launcher",
+    "linux": {
+      "deb": {
+        "depends": [
+          "bluez",
+          "python3-gi",
+          "libsdl2-2.0-0",
+          "libsqlite3-0"
+        ],
+        "desktopTemplate": "../integration/playdeck.desktop"
+      }
+    }
+  }
+}

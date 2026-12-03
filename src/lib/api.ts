@@ -1,0 +1,683 @@
+// SOLE gateway between PlayDeck UI and the Rust Tauri backend.
+// No component may call @tauri-apps/api invoke() or listen() directly.
+
+import { invoke as tauriInvoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import type {
+  ControllerLink,
+  FoundGame,
+  Game,
+  MediaApp,
+  MediaControlAction,
+  NewGameInput,
+  NowPlaying,
+  PlayDeckEventMap,
+  PowerAction,
+  Settings,
+  SystemStatus,
+  TrackedGame,
+} from "./types";
+
+async function invoke<T>(command: string, args?: Record<string, unknown>): Promise<T> {
+  try {
+    return await tauriInvoke<T>(command, args);
+  } catch (error) {
+    if (typeof error === "object" && error !== null && "message" in error) {
+      throw new Error(String(error.message), { cause: error });
+    }
+    if (typeof error === "string") throw new Error(error);
+    throw error;
+  }
+}
+
+export const IS_MOCK =
+  import.meta.env.VITE_MOCK === "1" || import.meta.env.VITE_MOCK === "true" ||
+  (typeof window !== "undefined" && !("__TAURI_INTERNALS__" in window));
+
+// ---------------------------------------------------------------------------
+// Mock Data & Event Bus (used only when VITE_MOCK=1)
+// ---------------------------------------------------------------------------
+
+type Listener<T> = (payload: T) => void;
+const mockListeners = new Map<keyof PlayDeckEventMap, Set<Listener<unknown>>>();
+
+function emitMock<K extends keyof PlayDeckEventMap>(
+  event: K,
+  payload: PlayDeckEventMap[K]
+): void {
+  const set = mockListeners.get(event);
+  if (!set) return;
+  for (const fn of set) {
+    (fn as Listener<PlayDeckEventMap[K]>)(payload);
+  }
+}
+
+const hoursAgoIso = (hours: number): string =>
+  new Date(Date.now() - hours * 3600 * 1000).toISOString();
+
+const MOCK_ART_POOL = [
+  {
+    grid: "/mock-art/starfall-grid.svg",
+    hero: "/mock-art/starfall-hero.svg",
+    logo: "/mock-art/starfall-logo.svg",
+  },
+  {
+    grid: "/mock-art/aether-grid.svg",
+    hero: "/mock-art/aether-hero.svg",
+    logo: "/mock-art/aether-logo.svg",
+  },
+  {
+    grid: "/mock-art/velocity-grid.svg",
+    hero: "/mock-art/velocity-hero.svg",
+    logo: "/mock-art/velocity-logo.svg",
+  },
+];
+
+// These fixtures only populate the browser preview. Desktop games come from the native library.
+const previewLibrary = [
+  { id: "astro", title: "ASTRO’s PLAYROOM", minutes: 95, hoursAgo: 3 },
+  { id: "miles", title: "Marvel’s Spider-Man: Miles Morales", minutes: 530, hoursAgo: 22 },
+  { id: "souls", title: "Demon’s Souls", minutes: 915, hoursAgo: 74 },
+  { id: "jak", title: "Jak II", minutes: 68, hoursAgo: 148 },
+  { id: "san-andreas", title: "Grand Theft Auto: San Andreas", minutes: 110, hoursAgo: 250 },
+  { id: "stardust", title: "Super Stardust™ Ultra", minutes: 55, hoursAgo: 310 },
+];
+let mockGames: Game[] = previewLibrary.map(({ id, title, minutes, hoursAgo }) => ({
+  id, title, source: "custom", launchCmd: "preview " + id, useGamescope: false,
+  art: {
+    grid: "/console/" + id + "-cover.webp",
+    hero: id === "astro" ? "/console/adventure.webp" : "/console/" + id + "-scene.webp",
+  },
+  lastPlayed: hoursAgoIso(hoursAgo), playtimeMinutes: minutes,
+}));
+
+const mockMediaApps: MediaApp[] = [
+  {
+    id: "spotify",
+    name: "Spotify",
+    launchCmd: "flatpak run com.spotify.Client",
+    icon: "/mock-art/media-spotify.svg",
+  },
+  {
+    id: "youtube",
+    name: "YouTube",
+    launchCmd: "chromium --app=https://www.youtube.com/tv",
+    icon: "/mock-art/media-youtube.svg",
+  },
+  {
+    id: "jellyfin",
+    name: "Jellyfin Cinema",
+    launchCmd: "flatpak run org.jellyfin.JellyfinMediaPlayer",
+    icon: "/mock-art/media-jellyfin.svg",
+  },
+  {
+    id: "moonlight",
+    name: "Moonlight Stream",
+    launchCmd: "moonlight-qt",
+    icon: "/mock-art/media-moonlight.svg",
+  },
+];
+
+const mockTracks: NonNullable<NowPlaying>[] = [
+  {
+    title: "Stratosphere Pulse",
+    artist: "Kairo & The Synth Collective",
+    art: "/mock-art/album-stratosphere.svg",
+    playing: true,
+  },
+  {
+    title: "Midnight Over Neo-Kyoto",
+    artist: "Nori Takahashi",
+    art: "/mock-art/album-kyoto.svg",
+    playing: true,
+  },
+  {
+    title: "Glass Cathedral",
+    artist: "Vespera",
+    art: "/mock-art/album-cathedral.svg",
+    playing: true,
+  },
+];
+
+let mockTrackIndex = 0;
+let mockNowPlaying: NowPlaying = { ...mockTracks[0] };
+
+let mockSystemStatus: SystemStatus = {
+  volume: 72,
+  muted: false,
+  wifi: { connected: true, ssid: "HyprDeck-5G", strength: 88 },
+  battery: { percent: 84, charging: true },
+  controller: { connected: true, battery: 78, name: "Dual Wireless Controller" },
+};
+
+const DEFAULT_SETTINGS: Settings = {
+  accentColor: "#0070d1",
+  soundVolume: 75,
+  steamGridDbKey: "",
+  startFullscreen: true,
+  homeMusic: true,
+  wakeTheme: "cobalt",
+};
+
+function loadMockSettings(): Settings {
+  if (typeof localStorage === "undefined") return { ...DEFAULT_SETTINGS };
+  try {
+    const raw = localStorage.getItem("playdeck.mock.settings");
+    if (!raw) return { ...DEFAULT_SETTINGS };
+    return { ...DEFAULT_SETTINGS, ...JSON.parse(raw) };
+  } catch {
+    return { ...DEFAULT_SETTINGS };
+  }
+}
+
+let mockSettings: Settings = loadMockSettings();
+let mockRunningGameId: string | null = null;
+let mockStatusInterval: ReturnType<typeof setInterval> | null = null;
+let mockDiscoveryTimeout: ReturnType<typeof setTimeout> | null = null;
+let mockDiscoveredOnce = false;
+
+const MOCK_DISCOVERY_CANDIDATES: FoundGame[] = [
+  {
+    title: "Starfall Odyssey",
+    path: "/mnt/nvme1/Games/StarfallOdyssey",
+    suggestedCmd: "/mnt/nvme1/Games/StarfallOdyssey/Starfall.x86_64",
+  },
+  {
+    title: "Hyperion Protocol",
+    path: "/mnt/nvme1/Games/HyperionProtocol",
+    suggestedCmd: "/mnt/nvme1/Games/HyperionProtocol/bin/hyperion",
+  },
+];
+let mockDiscoveryIdx = 0;
+
+function startMockTimers(): void {
+  if (!IS_MOCK || mockRunningGameId) return;
+  if (!mockStatusInterval) {
+    mockStatusInterval = setInterval(() => {
+      if (mockRunningGameId) return;
+      const delta = Math.random() > 0.5 ? 1 : -1;
+      const strength = Math.max(
+        68,
+        Math.min(98, (mockSystemStatus.wifi.strength ?? 85) + delta * 2)
+      );
+      const battPct = mockSystemStatus.battery
+        ? Math.max(15, Math.min(100, mockSystemStatus.battery.percent + (mockSystemStatus.battery.charging ? 1 : 0)))
+        : 84;
+      mockSystemStatus = {
+        ...mockSystemStatus,
+        wifi: { ...mockSystemStatus.wifi, strength },
+        battery: mockSystemStatus.battery
+          ? { ...mockSystemStatus.battery, percent: battPct }
+          : undefined,
+      };
+      emitMock("system:status", structuredClone(mockSystemStatus));
+    }, 9000);
+  }
+
+  if (!mockDiscoveredOnce && !mockDiscoveryTimeout) {
+    mockDiscoveryTimeout = setTimeout(() => {
+      mockDiscoveryTimeout = null;
+      if (mockRunningGameId) return;
+      mockDiscoveredOnce = true;
+      const candidate = MOCK_DISCOVERY_CANDIDATES[mockDiscoveryIdx % MOCK_DISCOVERY_CANDIDATES.length];
+      mockDiscoveryIdx += 1;
+      emitMock("drive:gameFound", { ...candidate });
+    }, 5200);
+  }
+}
+
+function stopMockTimers(): void {
+  if (mockStatusInterval) {
+    clearInterval(mockStatusInterval);
+    mockStatusInterval = null;
+  }
+  if (mockDiscoveryTimeout) {
+    clearTimeout(mockDiscoveryTimeout);
+    mockDiscoveryTimeout = null;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// SHARED CONTRACT — Commands (invoke)
+// ---------------------------------------------------------------------------
+
+export async function get_games(): Promise<Game[]> {
+  if (IS_MOCK) {
+    return structuredClone(mockGames);
+  }
+  return invoke<Game[]>("get_games");
+}
+
+export async function add_game(game: NewGameInput): Promise<Game> {
+  if (IS_MOCK) {
+    const slug = game.title
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-|-$/g, "");
+    const hasArt = Boolean(game.art?.grid || game.art?.hero);
+    const created: Game = {
+      ...structuredClone(game),
+      id: `${slug || "game"}-${Date.now().toString(36)}`,
+      art: hasArt
+        ? { ...game.art }
+        : {
+            grid: "/mock-art/starfall-grid.svg",
+            hero: "/mock-art/starfall-hero.svg",
+            logo: "/mock-art/starfall-logo.svg",
+          },
+      playtimeMinutes: 0,
+    };
+    mockGames = [created, ...mockGames];
+    return structuredClone(created);
+  }
+  return invoke<Game>("add_game", { game });
+}
+
+export async function update_game(game: Game): Promise<Game> {
+  if (IS_MOCK) {
+    mockGames = mockGames.map((g) => (g.id === game.id ? structuredClone(game) : g));
+    return structuredClone(game);
+  }
+  return invoke<Game>("update_game", { game });
+}
+
+export async function remove_game(id: string): Promise<void> {
+  if (IS_MOCK) {
+    mockGames = mockGames.filter((g) => g.id !== id);
+    return;
+  }
+  return invoke<void>("remove_game", { id });
+}
+
+export async function get_controller_link(): Promise<ControllerLink> {
+  return IS_MOCK ? "connected" : invoke<ControllerLink>("get_controller_link");
+}
+
+export async function resume_game(): Promise<void> {
+  if (!IS_MOCK) await invoke<void>("resume_game");
+}
+
+export async function close_game(): Promise<void> {
+  if (IS_MOCK) {
+    simulate_mock_game_exit();
+    return;
+  }
+  return invoke<void>("close_game");
+}
+
+export async function launch_game(id: string, keyboard: boolean): Promise<void> {
+  if (IS_MOCK) {
+    mockRunningGameId = id;
+    stopMockTimers();
+    setTimeout(() => {
+      if (mockRunningGameId === id) {
+        emitMock("game:started", { id });
+      }
+    }, 2250);
+    return;
+  }
+  return invoke<void>("launch_game", { id, keyboard });
+}
+
+/** The removable drive a game is installed on, and whether it is mounted now. */
+export interface GameDrive {
+  label: string;
+  mountPoint: string;
+  connected: boolean;
+}
+
+// Browser preview: San Andreas lives on an unplugged drive that "connects" 7s after
+// the game is first launched, so both the connect prompt and the launch notice show.
+let mockDriveAskedAt = 0;
+
+export async function game_drive(id: string): Promise<GameDrive | null> {
+  if (IS_MOCK) {
+    if (id !== "san-andreas") return null;
+    mockDriveAskedAt ||= Date.now();
+    return { label: "MyDrive", mountPoint: "/run/media/player/MyDrive", connected: Date.now() - mockDriveAskedAt > 7000 };
+  }
+  return invoke<GameDrive | null>("game_drive", { id });
+}
+
+export async function fetch_art(id: string): Promise<Game> {
+  if (IS_MOCK) {
+    const idx = Math.abs(id.length) % MOCK_ART_POOL.length;
+    const art = MOCK_ART_POOL[idx];
+    let updated: Game | undefined;
+    mockGames = mockGames.map((g) => {
+      if (g.id !== id) return g;
+      updated = { ...g, art: { ...art } };
+      return updated;
+    });
+    if (!updated) {
+      throw new Error(`Game not found: ${id}`);
+    }
+    return structuredClone(updated);
+  }
+  return invoke<Game>("fetch_art", { id });
+}
+
+export async function get_media_apps(): Promise<MediaApp[]> {
+  if (IS_MOCK) {
+    return structuredClone(mockMediaApps);
+  }
+  return invoke<MediaApp[]>("get_media_apps");
+}
+
+export async function launch_media_app(id: string): Promise<void> {
+  if (IS_MOCK) {
+    if (id === "spotify" && mockNowPlaying) {
+      mockNowPlaying = { ...mockNowPlaying, playing: true };
+      emitMock("media:nowPlaying", structuredClone(mockNowPlaying));
+    }
+    return;
+  }
+  return invoke<void>("launch_media_app", { id });
+}
+
+export async function get_system_status(): Promise<SystemStatus> {
+  if (IS_MOCK) {
+    return structuredClone(mockSystemStatus);
+  }
+  return invoke<SystemStatus>("get_system_status");
+}
+
+export async function set_volume(value: number): Promise<void> {
+  const clamped = Math.max(0, Math.min(100, Math.round(value)));
+  if (IS_MOCK) {
+    mockSystemStatus = {
+      ...mockSystemStatus,
+      volume: clamped,
+      muted: clamped === 0,
+    };
+    emitMock("system:status", structuredClone(mockSystemStatus));
+    return;
+  }
+  return invoke<void>("set_volume", { value: clamped });
+}
+
+export async function media_control(action: MediaControlAction): Promise<void> {
+  if (IS_MOCK) {
+    if (!mockNowPlaying) {
+      mockNowPlaying = { ...mockTracks[0], playing: true };
+    } else if (action === "play") {
+      mockNowPlaying = { ...mockNowPlaying, playing: true };
+    } else if (action === "pause") {
+      mockNowPlaying = { ...mockNowPlaying, playing: false };
+    } else if (action === "next") {
+      mockTrackIndex = (mockTrackIndex + 1) % mockTracks.length;
+      mockNowPlaying = { ...mockTracks[mockTrackIndex], playing: true };
+    } else if (action === "prev") {
+      mockTrackIndex = (mockTrackIndex - 1 + mockTracks.length) % mockTracks.length;
+      mockNowPlaying = { ...mockTracks[mockTrackIndex], playing: true };
+    }
+    emitMock("media:nowPlaying", structuredClone(mockNowPlaying));
+    return;
+  }
+  return invoke<void>("media_control", { action });
+}
+
+export async function is_console_session(): Promise<boolean> {
+  return IS_MOCK ? false : invoke<boolean>("is_console_session");
+}
+
+export async function is_window_shown(): Promise<boolean> {
+  return IS_MOCK ? true : invoke<boolean>("is_window_shown");
+}
+
+export async function set_cursor_hidden(hidden: boolean): Promise<void> {
+  if (!IS_MOCK) await invoke<void>("set_cursor_hidden", { hidden });
+}
+
+export async function power_action(action: PowerAction): Promise<void> {
+  if (IS_MOCK) {
+    console.info(`[PlayDeck Mock] power_action("${action}") invoked`);
+    return;
+  }
+  return invoke<void>("power_action", { action });
+}
+
+export async function get_settings(): Promise<Settings> {
+  if (IS_MOCK) {
+    return structuredClone(mockSettings);
+  }
+  return invoke<Settings>("get_settings");
+}
+
+export async function save_settings(s: Settings): Promise<void> {
+  if (IS_MOCK) {
+    mockSettings = structuredClone(s);
+    if (typeof localStorage !== "undefined") {
+      try {
+        localStorage.setItem("playdeck.mock.settings", JSON.stringify(mockSettings));
+      } catch {
+        // Ignore storage quota errors
+      }
+    }
+    return;
+  }
+  return invoke<void>("save_settings", { s });
+}
+
+export const get_store_featured = (): Promise<unknown> =>
+  invoke<unknown>("get_store_featured");
+export const search_store_games = (term: string): Promise<unknown> =>
+  invoke<unknown>("search_store_games", { term });
+export const get_store_game_details = (app_id: string): Promise<unknown> =>
+  invoke<unknown>("get_store_game_details", { appId: app_id });
+export const get_store_deals = (): Promise<unknown> =>
+  invoke<unknown>("get_store_deals");
+export const get_store_vendor_list = (): Promise<unknown> =>
+  invoke<unknown>("get_store_vendor_list");
+export const get_store_price_comparison = (game_id: string): Promise<unknown> =>
+  invoke<unknown>("get_store_price_comparison", { gameId: game_id });
+export const cache_store_image = (url: string): Promise<string> =>
+  invoke<string>("cache_store_image", { url });
+export const resolve_cached_store_images = (urls: string[]): Promise<Record<string, string>> =>
+  invoke<Record<string, string>>("resolve_cached_store_images", { urls });
+export const get_store_wishlist = (): Promise<string[]> =>
+  invoke<string[]>("get_store_wishlist");
+export const toggle_store_wishlist = (app_id: string): Promise<string[]> =>
+  invoke<string[]>("toggle_store_wishlist", { appId: app_id });
+export const open_store_url = (url: string): Promise<void> =>
+  invoke<void>("open_store_url", { url });
+
+// ---------------------------------------------------------------------------
+// SHARED CONTRACT — Events (listen)
+// ---------------------------------------------------------------------------
+
+export async function listen_event<K extends keyof PlayDeckEventMap>(
+  event: K,
+  handler: (payload: PlayDeckEventMap[K]) => void
+): Promise<() => void> {
+  if (IS_MOCK) {
+    let set = mockListeners.get(event);
+    if (!set) {
+      set = new Set();
+      mockListeners.set(event, set);
+    }
+    const fn = handler as Listener<unknown>;
+    set.add(fn);
+
+    // Push initial NowPlaying snapshot when subscribing in mock mode
+    if (event === "media:nowPlaying" && mockNowPlaying) {
+      queueMicrotask(() => {
+        if (set?.has(fn) && mockNowPlaying) {
+          (handler as Listener<NowPlaying>)(structuredClone(mockNowPlaying));
+        }
+      });
+    }
+
+    return () => {
+      set?.delete(fn);
+    };
+  }
+
+  const unlisten = await listen<PlayDeckEventMap[K]>(event, (ev) => {
+    handler(ev.payload);
+  });
+  return unlisten;
+}
+
+// ---------------------------------------------------------------------------
+// Mock Simulation Lifecycle Helpers (no-op when VITE_MOCK !== "1")
+// ---------------------------------------------------------------------------
+
+export function activate_mock_home_events(): void {
+  if (!IS_MOCK) return;
+  startMockTimers();
+}
+
+export function simulate_mock_game_exit(): void {
+  if (!IS_MOCK || !mockRunningGameId) return;
+  const id = mockRunningGameId;
+  const sessionMinutes = 24;
+  mockRunningGameId = null;
+  mockGames = mockGames.map((g) =>
+    g.id === id
+      ? {
+          ...g,
+          playtimeMinutes: g.playtimeMinutes + sessionMinutes,
+          lastPlayed: new Date().toISOString(),
+        }
+      : g
+  );
+  emitMock("game:exited", { id, sessionMinutes });
+  startMockTimers();
+}
+
+export function simulate_mock_drive_scan(): void {
+  if (!IS_MOCK) return;
+  const candidate =
+    MOCK_DISCOVERY_CANDIDATES[mockDiscoveryIdx % MOCK_DISCOVERY_CANDIDATES.length];
+  mockDiscoveryIdx += 1;
+  emitMock("drive:gameFound", { ...candidate });
+}
+
+export interface AudioDevice { id: number; name: string; selected: boolean }
+export interface AudioState { outputs: AudioDevice[]; inputs: AudioDevice[]; micMuted: boolean | null }
+const mockAudio: AudioState = {
+  outputs: [{ id: 1, name: "Speakers", selected: true }, { id: 2, name: "Headphones", selected: false }],
+  inputs: [{ id: 3, name: "Microphone", selected: true }],
+  micMuted: false,
+};
+export const audio_state = (): Promise<AudioState> =>
+  IS_MOCK ? Promise.resolve(structuredClone(mockAudio)) : invoke("audio_state");
+
+export async function select_audio(id: number, input: boolean): Promise<AudioState> {
+  if (!IS_MOCK) return invoke("select_audio", { id, input });
+  for (const device of input ? mockAudio.inputs : mockAudio.outputs) device.selected = device.id === id;
+  return audio_state();
+}
+
+export async function mute_microphone(muted: boolean): Promise<AudioState> {
+  if (!IS_MOCK) return invoke("mute_microphone", { muted });
+  mockAudio.micMuted = muted;
+  return audio_state();
+}
+
+export interface AccessPoint {
+  ssid: string;
+  bssid: string;
+  security: string;
+  signal: number;
+  active: boolean;
+}
+
+export interface NetworkState {
+  accessPoints: AccessPoint[];
+  saved: { id: string; name: string }[];
+}
+
+type NetworkConnection = { kind: "saved"; id: string } | { kind: "personal"; bssid: string; password: string };
+const mockNetwork: NetworkState = {
+  accessPoints: [{ ssid: "Studio Wi-Fi", bssid: "00:00:00:00:00:01", security: "WPA2", signal: 94, active: false }],
+  saved: [{ id: "studio", name: "Studio Wi-Fi" }],
+};
+
+export const network_state = (scan: boolean): Promise<NetworkState> =>
+  IS_MOCK ? Promise.resolve(structuredClone(mockNetwork)) : invoke("network_state", { scan });
+
+export async function connect_network(connection: NetworkConnection): Promise<NetworkState> {
+  if (!IS_MOCK) return invoke("connect_network", { connection });
+  if (connection.kind === "personal" && connection.password !== "playdeck-preview") {
+    throw new Error("Wi-Fi activation failed. Check the password and signal, then try again.");
+  }
+  mockNetwork.accessPoints[0].active = true;
+  return network_state(false);
+}
+
+export interface BluetoothDevice { path: string; name: string; paired: boolean; connected: boolean; wakeAllowed?: boolean }
+const mockBluetooth: BluetoothDevice[] = [{ path: "/preview/controller", name: "Wireless Controller", paired: false, connected: false }];
+let mockPair: ((allow: boolean) => void) | undefined;
+export const bluetooth_state = (scan: boolean): Promise<BluetoothDevice[]> =>
+  IS_MOCK ? Promise.resolve(structuredClone(mockBluetooth)) : invoke("bluetooth_state", { scan });
+
+export async function connect_bluetooth(path: string): Promise<BluetoothDevice[]> {
+  if (!IS_MOCK) return invoke("connect_bluetooth", { path });
+  if (!mockBluetooth[0].paired) {
+    const accepted = await new Promise<boolean>((resolve) => {
+      mockPair = resolve;
+      emitMock("bluetooth:confirm", "Confirm that the other device displays 421608.");
+    });
+    if (!accepted) throw new Error("Pairing declined.");
+  }
+  Object.assign(mockBluetooth[0], { paired: true, connected: true, wakeAllowed: true });
+  return bluetooth_state(false);
+}
+
+export async function confirm_bluetooth(allow: boolean): Promise<void> {
+  if (!IS_MOCK) return invoke("confirm_bluetooth", { allow });
+  mockPair?.(allow);
+  mockPair = undefined;
+}
+
+export interface DesktopApp { id: string; name: string }
+export interface DesktopWindow { address: string; title: string; class: string; xwayland: boolean }
+export interface Display {
+  name: string; description: string; width: number; height: number; refreshRate: number;
+  x: number; y: number; scale: number; availableModes: string[];
+}
+export interface DisplayChange { name: string; mode: string; x: number; y: number; scale: number }
+export const desktop_apps = (): Promise<DesktopApp[]> => IS_MOCK
+  ? Promise.resolve([{ id: "preview.desktop", name: "Files" }]) : invoke("desktop_apps");
+export const desktop_windows = (): Promise<DesktopWindow[]> => IS_MOCK
+  ? Promise.resolve([{ address: "0x1", title: "Home folder", class: "Files", xwayland: false }]) : invoke("desktop_windows");
+export const launch_desktop_app = (id: string): Promise<void> => IS_MOCK
+  ? Promise.resolve() : invoke("launch_desktop_app", { id });
+export const switch_desktop_window = (address: string): Promise<void> => IS_MOCK
+  ? Promise.resolve() : invoke("switch_desktop_window", { address });
+
+const mockDisplays: Display[] = [{ name: "eDP-1", description: "Built-in display", width: 1920, height: 1080, refreshRate: 60,
+  x: 0, y: 0, scale: 1, availableModes: ["1920x1080@60.00Hz", "1280x720@60.00Hz"] }];
+let mockDisplayChange: DisplayChange | undefined;
+let mockDisplayTimer: ReturnType<typeof setTimeout>;
+export const displays = (): Promise<Display[]> => IS_MOCK ? Promise.resolve(structuredClone(mockDisplays)) : invoke("displays");
+export async function preview_display(change: DisplayChange): Promise<number> {
+  if (!IS_MOCK) return invoke("preview_display", { change });
+  mockDisplayChange = change;
+  mockDisplayTimer = setTimeout(() => {
+    mockDisplayChange = undefined;
+    emitMock("display:expired", "Display preview expired. Restored the previous mode.");
+  }, 15_000);
+  return 1;
+}
+export async function finish_display(ticket: number, keep: boolean): Promise<Display[]> {
+  if (!IS_MOCK) return invoke("finish_display", { ticket, keep });
+  if (!mockDisplayChange) throw new Error("The preview already expired.");
+  clearTimeout(mockDisplayTimer);
+  if (keep) {
+    const { mode, x, y, scale } = mockDisplayChange;
+    const [width, height, rate] = mode.replace("Hz", "").split(/x|@/).map(Number);
+    Object.assign(mockDisplays[0], { width, height, refreshRate: rate, x, y, scale });
+  }
+  mockDisplayChange = undefined;
+  return displays();
+}
+
+export type DesktopNotification = PlayDeckEventMap["desktop:notification"];
+export const desktop_notifications = (): Promise<DesktopNotification[]> => IS_MOCK
+  ? Promise.resolve([{ id: 1, app: "Files", title: "Backup complete", body: "Your files are up to date." }])
+  : invoke("desktop_notifications");
+
+export const running_game = (): Promise<TrackedGame | null> => IS_MOCK ? Promise.resolve(null) : invoke("running_game");

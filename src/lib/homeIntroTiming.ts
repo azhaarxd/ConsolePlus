@@ -1,0 +1,1 @@
+export const HOME_INTRO_SWEEP_AT_SECONDS = 2.41;

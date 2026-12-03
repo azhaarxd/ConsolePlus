@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=PlayDeck
+Comment=Fullscreen game launcher
+Exec=playdeck --toggle
+Icon=playdeck
+Terminal=false
+StartupNotify=true
+StartupWMClass=playdeck
+Categories=Game;

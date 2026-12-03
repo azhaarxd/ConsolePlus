@@ -1,0 +1,285 @@
+use serde::{Deserialize, Serialize};
+use std::{collections::BTreeMap, fmt};
+
+pub type Result<T> = std::result::Result<T, DeckError>;
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DeckError {
+    pub code: &'static str,
+    pub message: String,
+}
+
+impl DeckError {
+    pub fn new(code: &'static str, message: impl Into<String>) -> Self {
+        Self {
+            code,
+            message: message.into(),
+        }
+    }
+
+    pub fn missing(kind: &str, id: &str) -> Self {
+        Self::new("notFound", format!("{kind} {id} was not found."))
+    }
+}
+
+impl fmt::Display for DeckError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.message)
+    }
+}
+
+impl From<std::io::Error> for DeckError {
+    fn from(error: std::io::Error) -> Self {
+        Self::new("io", error.to_string())
+    }
+}
+
+impl From<rusqlite::Error> for DeckError {
+    fn from(error: rusqlite::Error) -> Self {
+        Self::new("database", error.to_string())
+    }
+}
+
+impl From<serde_json::Error> for DeckError {
+    fn from(error: serde_json::Error) -> Self {
+        Self::new("invalidData", error.to_string())
+    }
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Source {
+    Custom,
+    Lutris,
+    Drive,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
+pub struct Art {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub grid: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hero: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub logo: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub music: Option<String>,
+}
+
+impl Art {
+    pub fn overlay(&self, fallback: &Self) -> Self {
+        Self {
+            grid: self.grid.clone().or_else(|| fallback.grid.clone()),
+            hero: self.hero.clone().or_else(|| fallback.hero.clone()),
+            logo: self.logo.clone().or_else(|| fallback.logo.clone()),
+            music: self.music.clone().or_else(|| fallback.music.clone()),
+        }
+    }
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NewGame {
+    pub title: String,
+    pub source: Source,
+    pub launch_cmd: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub working_dir: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub env: Option<BTreeMap<String, String>>,
+    pub use_gamescope: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub gamescope_args: Option<String>,
+    pub art: Art,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub last_played: Option<String>,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Game {
+    pub id: String,
+    #[serde(flatten)]
+    pub data: NewGame,
+    pub playtime_minutes: u64,
+}
+
+fn default_true() -> bool {
+    true
+}
+
+#[derive(Clone, Default, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Effects {
+    #[default]
+    System,
+    Full,
+    Reduced,
+    Off,
+}
+
+#[derive(Clone, Copy, Default, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum WakeTheme {
+    #[default]
+    Cobalt,
+    Aurora,
+    Violet,
+    Ember,
+}
+
+#[derive(Clone, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Settings {
+    pub accent_color: String,
+    pub sound_volume: u8,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub steam_grid_db_key: Option<String>,
+    pub start_fullscreen: bool,
+    #[serde(default = "default_true")]
+    pub home_music: bool,
+    #[serde(default)]
+    pub effects: Effects,
+    #[serde(default)]
+    pub wake_theme: WakeTheme,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            accent_color: "#0070d1".into(),
+            sound_volume: 75,
+            steam_grid_db_key: None,
+            start_fullscreen: true,
+            home_music: true,
+            effects: Effects::System,
+            wake_theme: WakeTheme::Cobalt,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Settings, WakeTheme};
+
+    #[test]
+    fn older_settings_default_to_the_cobalt_wake_theme() {
+        let settings: Settings = serde_json::from_str(
+            r##"{"accentColor":"#0070d1","soundVolume":75,"startFullscreen":true,"homeMusic":true}"##,
+        )
+        .unwrap();
+        assert!(matches!(settings.wake_theme, WakeTheme::Cobalt));
+    }
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MediaApp {
+    pub id: String,
+    pub name: String,
+    pub launch_cmd: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub icon: Option<String>,
+}
+
+#[derive(Clone, Default, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SystemStatus {
+    pub volume: u8,
+    pub muted: bool,
+    pub wifi: Wifi,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub battery: Option<Battery>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub controller: Option<Controller>,
+}
+
+#[derive(Clone, Default, PartialEq, Serialize)]
+pub struct Wifi {
+    pub connected: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ssid: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub strength: Option<u8>,
+}
+
+#[derive(Clone, PartialEq, Serialize)]
+pub struct Battery {
+    pub percent: u8,
+    pub charging: bool,
+}
+
+#[derive(Clone, PartialEq, Serialize)]
+pub struct Controller {
+    pub connected: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub battery: Option<u8>,
+    pub name: String,
+}
+
+#[derive(Clone, PartialEq, Serialize)]
+pub struct Track {
+    pub title: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub artist: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub art: Option<String>,
+    pub playing: bool,
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FoundGame {
+    pub title: String,
+    pub path: String,
+    pub suggested_cmd: String,
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GameEvent {
+    pub id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub session_minutes: Option<u64>,
+}
+
+#[derive(Clone, Serialize)]
+pub struct InputEvent {
+    pub button: &'static str,
+    pub pressed: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum MediaAction {
+    Play,
+    Pause,
+    Next,
+    Prev,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum PowerAction {
+    Sleep,
+    Restart,
+    Shutdown,
+    ExitToDesktop,
+}
+
+impl NewGame {
+    pub fn validate(&self) -> Result<()> {
+        if self.title.trim().is_empty() || self.launch_cmd.trim().is_empty() {
+            return Err(DeckError::new(
+                "invalidGame",
+                "Enter a title and launch command.",
+            ));
+        }
+        if let Some(date) = &self.last_played {
+            chrono::DateTime::parse_from_rfc3339(date)
+                .map_err(|_| DeckError::new("invalidGame", "Last played must be an ISO date."))?;
+        }
+        Ok(())
+    }
+}

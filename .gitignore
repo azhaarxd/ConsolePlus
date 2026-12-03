@@ -1,0 +1,11 @@
+node_modules
+dist
+.svelte-kit
+src-tauri/target
+src-tauri/gen
+.DS_Store
+
+# Arch package build output
+packaging/arch/*.pkg.tar.*
+packaging/arch/src/
+packaging/arch/pkg/

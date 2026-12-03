@@ -1,0 +1,217 @@
+@import "@fontsource-variable/inter";
+
+@font-face {
+  font-family: "SST";
+  src: url("/fonts/sst-light.woff2") format("woff2");
+  font-weight: 300;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "SST";
+  src: url("/fonts/sst-roman.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "SST";
+  src: url("/fonts/sst-medium.woff2") format("woff2");
+  font-weight: 500;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "SST";
+  src: url("/fonts/sst-bold.woff2") format("woff2");
+  font-weight: 700;
+  font-display: swap;
+}
+
+:root {
+  /* ------------------------------------------------------------------------
+     1:1 Calibrated PlayStation 5 System Software Color Palette
+     ------------------------------------------------------------------------ */
+  --ps-void: #000000;
+  --bg-deep: #0b0d12;
+  --bg-smoke: #14171f;
+  --bg-elevated: rgba(28, 30, 36, 0.9);
+  --bg-card: rgba(31, 34, 41, 0.86);
+  --bg-card-hover: rgba(45, 49, 58, 0.92);
+  --bg-sheet: rgba(25, 27, 33, 0.96);
+  --bg-pill-rest: rgba(255, 255, 255, 0.13);
+  --bg-pill-focus: rgba(255, 255, 255, 0.25);
+
+  --border-subtle: rgba(255, 255, 255, 0.11);
+  --border-bright: rgba(255, 255, 255, 0.22);
+
+  --text-primary: #ffffff;
+  --text-secondary: rgba(255, 255, 255, 0.72);
+  --text-muted: rgba(255, 255, 255, 0.46);
+
+  /* Core Brand & Status Accents */
+  --ps-blue-deep: #00439c;
+  --ps-blue: #0070d1;
+  --ps-cyan: #00a8ff;
+  --ps-plus-gold: #f5b618;
+  --ps-online: #00d66c;
+  --ps-amber: #f59e0b;
+  --ps-danger: #ff4d4f;
+  --accent: #0070d1;
+
+  /* Authentic PS5 Metallic Trophy Ranks */
+  --trophy-platinum: #d8e6ff;
+  --trophy-gold: #f2c44e;
+  --trophy-silver: #cfd5df;
+  --trophy-bronze: #d28750;
+
+  /* Controls scale uniformly from the 1920 × 1080 reference. The surface fills the display. */
+  --safe-x: 92px;
+  --header-x: var(--safe-x);
+  --focal-x: 172px;
+  --tile-compact: 105px;
+  --tile-expanded: 168px;
+  --tile-gap: 9px;
+  --tile-stride: 114px;
+  --topbar-h: 126px;
+  --system-wall: radial-gradient(ellipse at 15% 0%, #796969, transparent 45%), radial-gradient(ellipse at 18% 86%, #4b4a53, #292831 37%, #11111e 85%);
+  /* Authentic PS5 Motion Curves */
+  --ease-ps-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-ps-sweep: cubic-bezier(0.12, 0.92, 0.24, 1);
+  --ease-ps-spring: cubic-bezier(0.22, 1, 0.32, 1);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+html,
+body,
+#app {
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+  background-color: #000;
+  color: var(--text-primary);
+  font-family: "SST", "SST W20", "Inter Variable", "Inter", system-ui, -apple-system, sans-serif;
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  cursor: default;
+}
+
+button,
+input,
+textarea,
+select {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: none;
+  outline: none;
+}
+
+input,
+textarea {
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+/* The console outline sits outside the target and catches a narrow travelling highlight. */
+.ps-focus, .focus-ring { position: relative; --focus-radius: 10px; }
+.ps-focus::after, .focus-ring::after, .ps-focus-frame {
+  content: ""; pointer-events: none; position: absolute; inset: -5px;
+  border-radius: calc(var(--focus-radius) + 5px); border: 2.5px solid #c4c6cf;
+  box-shadow: 0 0 0 2px rgba(12,13,19,.72), 0 0 14px rgba(215, 224, 240, 0.16);
+  z-index: 3; opacity: 0;
+  transform: scale(0.97);
+  transition: opacity 170ms ease, transform 230ms var(--ease-ps-expo);
+}
+.ps-has-frame::after { display: none; }
+[data-focused="true"].ps-focus::after, [data-focused="true"].focus-ring::after,
+[data-focused="true"] > .ps-focus-frame {
+  opacity: 1;
+  transform: scale(1);
+  animation: rim-light 2.4s ease-in-out infinite alternate;
+}
+.ps-focus-frame { overflow: hidden; }
+.ps-focus-frame::before {
+  content: "";
+  position: absolute;
+  inset: -40%;
+  background: linear-gradient(
+    112deg,
+    transparent 38%,
+    rgba(255, 255, 255, 0.28) 49%,
+    rgba(190, 226, 255, 0.18) 53%,
+    transparent 62%
+  );
+  opacity: 0;
+  transform: translateX(-65%);
+  pointer-events: none;
+}
+[data-focused="true"] > .ps-focus-frame::before {
+  animation: focus-sheen 2.4s var(--ease-ps-expo) infinite;
+}
+@keyframes rim-light {
+  from {
+    border-color: #9ba0ad #d8dbe4 #6d717d #a6aab7;
+    box-shadow: 0 0 0 2px rgba(12,13,19,.72), 0 0 12px rgba(190, 214, 255, 0.14);
+  }
+  to {
+    border-color: #eceef4 #858996 #c8ccd6 #f0f2f8;
+    box-shadow: 0 0 0 2px rgba(12,13,19,.72), 0 0 20px rgba(215, 232, 255, 0.34);
+  }
+}
+@keyframes focus-sheen {
+  0% { opacity: 0; transform: translateX(-70%); }
+  12% { opacity: 0.9; }
+  42% { opacity: 0; transform: translateX(70%); }
+  100% { opacity: 0; transform: translateX(70%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .console-screen *, .console-screen *::before, .console-screen *::after {
+    animation-duration: 1ms !important; animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important; transition-duration: 1ms !important;
+  }
+}
+/* Hide cursor completely whenever a gamepad/controller is connected */
+html.is-controller-connected,
+html.is-controller-connected *,
+html.is-controller-connected *::before,
+html.is-controller-connected *::after {
+  cursor: none !important;
+}
+
+/* Transparent WebView compositing when PS5 Control Center overlays a live fullscreen game */
+html.is-ingame-overlay,
+html.is-ingame-overlay body,
+html.is-ingame-overlay #app {
+  background-color: transparent !important;
+}
+
+/* Strict zero-animation mode when a game is running ("game:started") */
+html.is-game-suspended *,
+html.is-game-suspended *::before,
+html.is-game-suspended *::after {
+  animation: none !important;
+  transition: none !important;
+}
+
+::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.22);
+  border-radius: 999px;
+}

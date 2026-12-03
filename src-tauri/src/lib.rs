@@ -1,0 +1,1049 @@
+mod art;
+mod compositor;
+mod controller;
+mod desktop;
+mod devices;
+mod drives;
+mod launch;
+mod lutris;
+mod model;
+mod notifications;
+mod reconnect;
+mod storage;
+mod store;
+mod system;
+
+use art::Artwork;
+use model::{
+    Art, Controller, DeckError, Game, MediaAction, MediaApp, NewGame, PowerAction, Result,
+    Settings, SystemStatus,
+};
+use serde::Serialize;
+use std::{
+    path::PathBuf,
+    sync::Mutex as SyncMutex,
+    time::{Duration, Instant},
+};
+use storage::Store;
+use tauri::{
+    menu::{Menu, MenuItem, PredefinedMenuItem},
+    tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
+    AppHandle, Emitter, Manager, State, WebviewWindow,
+};
+use tokio::sync::{watch, Mutex, Notify};
+use uuid::Uuid;
+
+struct AppState {
+    data_home: PathBuf,
+    config_home: PathBuf,
+    store: Store,
+    store_service: store::StoreService,
+    artwork: Artwork,
+    buses: system::Buses,
+    ready: SyncMutex<Activity>,
+    active: watch::Sender<bool>,
+    playing: watch::Sender<bool>,
+    reconnect_mode: watch::Sender<reconnect::Mode>,
+    link: watch::Sender<reconnect::Link>,
+    game_window: SyncMutex<Option<String>>,
+    game_fullscreen: SyncMutex<Option<i32>>,
+    saved_focus_under_fs: SyncMutex<Option<i64>>,
+    cursor_hidden: SyncMutex<bool>,
+    controller: watch::Sender<Option<Controller>>,
+    status: Mutex<SystemStatus>,
+    refresh_status: Notify,
+    refresh_media: Notify,
+    running: Mutex<Option<launch::RunningSession>>,
+    edit: Mutex<()>,
+    notifications: notifications::NotificationState,
+    display: Mutex<desktop::DisplayState>,
+    network_write: Mutex<()>,
+    bluetooth_write: Mutex<()>,
+    pair_reply: devices::PairReply,
+    volume_write: Mutex<()>,
+    last_import: Mutex<Option<Instant>>,
+}
+
+#[derive(Default)]
+struct Activity {
+    visible: bool,
+    listening: bool,
+    focused: bool,
+    locked: bool,
+    keyboard_game: bool,
+    game_mapped: bool,
+    playing: bool,
+}
+
+impl AppState {
+    fn new() -> Result<Self> {
+        let home = home()?;
+        let data_home = xdg("XDG_DATA_HOME").unwrap_or_else(|| home.join(".local/share"));
+        let config_home = xdg("XDG_CONFIG_HOME").unwrap_or_else(|| home.join(".config"));
+        let cache_home = xdg("XDG_CACHE_HOME").unwrap_or_else(|| home.join(".cache"));
+        Ok(Self {
+            store: Store::new(data_home.join("playdeck/playdeck.sqlite3")),
+            store_service: store::StoreService::new(
+                cache_home.join("playdeck/store"),
+                data_home.join("playdeck/wishlist.json"),
+            )?,
+            artwork: Artwork::new(
+                cache_home.join("playdeck/art"),
+                cache_home.join("playdeck/media"),
+            )?,
+            buses: system::Buses::new(),
+            data_home,
+            config_home,
+            ready: SyncMutex::default(),
+            active: watch::Sender::new(false),
+            playing: watch::Sender::new(false),
+            controller: watch::Sender::new(None),
+            reconnect_mode: watch::Sender::new(reconnect::Mode::Hidden),
+            link: watch::Sender::new(reconnect::Link::Idle),
+            game_window: SyncMutex::new(None),
+            game_fullscreen: SyncMutex::new(None),
+            saved_focus_under_fs: SyncMutex::new(None),
+            cursor_hidden: SyncMutex::new(false),
+            status: Mutex::default(),
+            refresh_status: Notify::new(),
+            refresh_media: Notify::new(),
+            running: Mutex::default(),
+            edit: Mutex::default(),
+            notifications: Default::default(),
+            display: Mutex::default(),
+            network_write: Mutex::default(),
+            bluetooth_write: Mutex::default(),
+            pair_reply: Default::default(),
+            volume_write: Mutex::default(),
+            last_import: Mutex::default(),
+        })
+    }
+
+    fn activity(&self, update: impl FnOnce(&mut Activity)) {
+        let mut activity = self.ready.lock().unwrap_or_else(|error| error.into_inner());
+        update(&mut activity);
+        let overlay_open = activity.game_mapped && activity.visible;
+        let is_playing = activity.playing && !overlay_open;
+        let next = activity.visible
+            && activity.listening
+            && activity.focused
+            && !activity.locked
+            && !is_playing;
+        use reconnect::Mode;
+        let mode = if activity.playing {
+            if activity.keyboard_game {
+                Mode::Keyboard
+            } else if activity.game_mapped && activity.visible {
+                Mode::Overlay
+            } else {
+                Mode::Game
+            }
+        } else if activity.visible {
+            Mode::Launcher
+        } else {
+            Mode::Hidden
+        };
+        self.reconnect_mode.send_if_modified(|current| {
+            let changed = *current != mode;
+            *current = mode;
+            changed
+        });
+        self.active.send_if_modified(|current| {
+            let changed = *current != next;
+            *current = next;
+            changed
+        });
+        self.playing.send_if_modified(|current| {
+            let changed = *current != is_playing;
+            *current = is_playing;
+            changed
+        });
+    }
+
+    pub(crate) fn is_ui_active(&self) -> bool {
+        *self.active.borrow()
+    }
+
+    pub(crate) fn shell_has_focus(&self) -> bool {
+        let activity = self.ready.lock().unwrap_or_else(|error| error.into_inner());
+        activity.visible && activity.focused && !activity.locked
+    }
+
+    pub(crate) fn is_window_visible(&self) -> bool {
+        self.ready
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .visible
+    }
+
+    fn set_playing(&self, playing: bool, keyboard_game: bool) {
+        *self.game_fullscreen.lock().unwrap() = None;
+        self.activity(|activity| {
+            activity.playing = playing;
+            activity.keyboard_game = keyboard_game;
+            activity.game_mapped = false;
+        });
+    }
+
+    fn game_urls(&self, mut game: Game) -> Game {
+        game.data.art = self.artwork.urls(&game.id, game.data.art);
+        game
+    }
+}
+
+fn xdg(name: &str) -> Option<PathBuf> {
+    std::env::var_os(name)
+        .map(PathBuf::from)
+        .filter(|path| path.is_absolute())
+}
+
+pub(crate) fn home() -> Result<PathBuf> {
+    xdg("HOME").ok_or_else(|| DeckError::new("environment", "HOME must be an absolute path."))
+}
+
+pub(crate) fn emit<T: Serialize + Clone>(app: &AppHandle, event: &str, payload: T) {
+    if let Err(error) = app.emit(event, payload) {
+        eprintln!("PlayDeck: sending {event}: {error}");
+    }
+}
+
+#[tauri::command]
+async fn get_games(state: State<'_, AppState>) -> Result<Vec<Game>> {
+    state.activity(|activity| activity.listening = true);
+    {
+        let mut last_import = state.last_import.lock().await;
+        if last_import.is_none_or(|last| last.elapsed() >= Duration::from_secs(30)) {
+            match lutris::list(&state.data_home).await {
+                Ok(items) if !items.is_empty() => {
+                    state
+                        .store
+                        .run(move |db| {
+                            let tx = db.transaction()?;
+                            storage::import(&tx, items)?;
+                            tx.commit()?;
+                            Ok(())
+                        })
+                        .await?
+                }
+                Ok(_) => (),
+                Err(error) => eprintln!("PlayDeck: importing Lutris: {error}"),
+            }
+            *last_import = Some(Instant::now());
+        }
+    }
+    let games = state.store.run(|db| storage::games(db)).await?;
+    Ok(games
+        .into_iter()
+        .map(|game| state.game_urls(game))
+        .collect())
+}
+
+#[tauri::command]
+async fn add_game(state: State<'_, AppState>, mut game: NewGame) -> Result<Game> {
+    game.validate()?;
+    let _guard = state.edit.lock().await;
+    (game.art, _) = state
+        .artwork
+        .overrides(None, game.art, &Art::default(), &Art::default())
+        .await?;
+    let id = Uuid::new_v4().to_string();
+    let created = state
+        .store
+        .run(move |db| storage::add(db, &id, game))
+        .await?;
+    Ok(state.game_urls(created))
+}
+
+#[tauri::command]
+async fn update_game(state: State<'_, AppState>, mut game: Game) -> Result<Game> {
+    game.data.validate()?;
+    let _guard = state.edit.lock().await;
+    let id = game.id.clone();
+    let (_, record) = state.store.run(move |db| storage::game(db, &id)).await?;
+    let (custom, fetched) = state
+        .artwork
+        .overrides(
+            Some(&game.id),
+            game.data.art,
+            &record.original_art,
+            &record.fetched_art,
+        )
+        .await?;
+    game.data.art = custom;
+    let updated = state
+        .store
+        .run(move |db| storage::update(db, &game.id, game.data, fetched))
+        .await?;
+    Ok(state.game_urls(updated))
+}
+
+#[tauri::command]
+async fn remove_game(state: State<'_, AppState>, id: String) -> Result<()> {
+    let running = state.running.lock().await;
+    if running.as_ref().is_some_and(|session| session.id == id) {
+        return Err(DeckError::new(
+            "gameRunning",
+            "Close the game before removing it.",
+        ));
+    }
+    let _guard = state.edit.lock().await;
+    state.store.run(move |db| storage::remove(db, &id)).await
+}
+
+#[tauri::command]
+async fn launch_game(app: AppHandle, id: String, keyboard: Option<bool>) -> Result<()> {
+    launch::launch_game(&app, id, keyboard.unwrap_or(false)).await
+}
+
+#[tauri::command]
+async fn close_game(state: State<'_, AppState>) -> Result<()> {
+    launch::close_game(&state).await
+}
+
+#[tauri::command]
+async fn fetch_art(state: State<'_, AppState>, id: String) -> Result<Game> {
+    let game_id = id.clone();
+    let ((game, record), settings) = state
+        .store
+        .run(move |db| Ok((storage::game(db, &game_id)?, storage::settings(db)?)))
+        .await?;
+    let key = settings.steam_grid_db_key.as_deref().ok_or_else(|| {
+        DeckError::new(
+            "artKey",
+            "Enter a SteamGridDB API key in Settings → SteamGridDB.",
+        )
+    })?;
+    let fetched = state
+        .artwork
+        .fetch(&game.data.title, key, &record.original_art)
+        .await?;
+    let _guard = state.edit.lock().await;
+    let updated = state
+        .store
+        .run(move |db| storage::set_fetched(db, &id, &game.data.title, fetched))
+        .await?;
+    Ok(state.game_urls(updated))
+}
+
+#[tauri::command]
+async fn get_store_featured(state: State<'_, AppState>) -> Result<serde_json::Value> {
+    state.store_service.steam_featured().await
+}
+
+#[tauri::command]
+async fn search_store_games(state: State<'_, AppState>, term: String) -> Result<serde_json::Value> {
+    state.store_service.steam_search(&term).await
+}
+
+#[tauri::command]
+async fn get_store_game_details(
+    state: State<'_, AppState>,
+    app_id: String,
+) -> Result<serde_json::Value> {
+    state.store_service.steam_details(&app_id).await
+}
+
+#[tauri::command]
+async fn get_store_deals(state: State<'_, AppState>) -> Result<serde_json::Value> {
+    state.store_service.cheapshark_deals().await
+}
+
+#[tauri::command]
+async fn get_store_vendor_list(state: State<'_, AppState>) -> Result<serde_json::Value> {
+    state.store_service.cheapshark_stores().await
+}
+
+#[tauri::command]
+async fn get_store_price_comparison(
+    state: State<'_, AppState>,
+    game_id: String,
+) -> Result<serde_json::Value> {
+    state.store_service.cheapshark_game(&game_id).await
+}
+
+#[tauri::command]
+async fn cache_store_image(state: State<'_, AppState>, url: String) -> Result<String> {
+    state.store_service.cache_image(&url).await
+}
+
+#[tauri::command]
+async fn resolve_cached_store_images(
+    state: State<'_, AppState>,
+    urls: Vec<String>,
+) -> Result<std::collections::HashMap<String, String>> {
+    Ok(state.store_service.resolve_cached_images(&urls).await)
+}
+
+#[tauri::command]
+async fn get_store_wishlist(state: State<'_, AppState>) -> Result<Vec<String>> {
+    state.store_service.wishlist().await
+}
+
+#[tauri::command]
+async fn toggle_store_wishlist(
+    state: State<'_, AppState>,
+    app_id: String,
+) -> Result<Vec<String>> {
+    state.store_service.toggle_wishlist(&app_id).await
+}
+
+#[tauri::command]
+async fn open_store_url(state: State<'_, AppState>, url: String) -> Result<()> {
+    state.store_service.open_store_url(&url).await
+}
+
+#[tauri::command]
+async fn get_media_apps(state: State<'_, AppState>) -> Result<Vec<MediaApp>> {
+    launch::media_apps(&state.config_home).await
+}
+
+#[tauri::command]
+async fn launch_media_app(app: AppHandle, state: State<'_, AppState>, id: String) -> Result<()> {
+    let running = state.running.lock().await;
+    if running.is_some() {
+        return Err(DeckError::new(
+            "gameRunning",
+            "Close the game before launching a media app.",
+        ));
+    }
+    launch::launch_media(&app, &state, &id).await
+}
+
+#[tauri::command]
+async fn get_system_status(state: State<'_, AppState>) -> Result<SystemStatus> {
+    Ok(system::status(&state).await)
+}
+
+#[tauri::command]
+async fn set_volume(state: State<'_, AppState>, value: u8) -> Result<()> {
+    ensure_unlocked(&state)?;
+    let _guard = state.volume_write.lock().await;
+    system::set_volume(value).await?;
+    state.refresh_status.notify_one();
+    Ok(())
+}
+
+#[tauri::command]
+async fn media_control(state: State<'_, AppState>, action: MediaAction) -> Result<()> {
+    system::media_control(&state.buses, action).await?;
+    state.refresh_media.notify_one();
+    Ok(())
+}
+
+#[tauri::command]
+fn is_console_session() -> bool {
+    std::env::var("PLAYDECK_LOGIN_MODE").is_ok_and(|mode| mode == "console")
+}
+
+#[tauri::command]
+fn is_window_shown(state: State<'_, AppState>) -> bool {
+    state.is_window_visible()
+}
+
+#[tauri::command]
+fn set_cursor_hidden(app: AppHandle, state: State<'_, AppState>, hidden: bool) -> Result<()> {
+    *state
+        .cursor_hidden
+        .lock()
+        .unwrap_or_else(|e| e.into_inner()) = hidden;
+    if let Ok(win) = window(&app) {
+        let _ = win.set_cursor_visible(!hidden);
+    }
+    Ok(())
+}
+
+pub(crate) fn sync_controller_presence(state: &AppState, connected: bool) {
+    *state
+        .cursor_hidden
+        .lock()
+        .unwrap_or_else(|e| e.into_inner()) = connected;
+}
+
+#[tauri::command]
+async fn power_action(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    action: PowerAction,
+) -> Result<()> {
+    ensure_unlocked(&state)?;
+    let subcommand = match action {
+        PowerAction::Sleep => "suspend",
+        PowerAction::Restart => "reboot",
+        PowerAction::Shutdown => "poweroff",
+        PowerAction::ExitToDesktop => {
+            let running = state.running.lock().await;
+            if is_console_session() {
+                if running.is_some() {
+                    return Err(DeckError::new(
+                        "gameRunning",
+                        "Close the game before signing out.",
+                    ));
+                }
+                system::output("hyprctl", &["dispatch", "hl.dsp.exit()"]).await?;
+                return Ok(());
+            }
+            return hide_window(&app, &state);
+        }
+    };
+    system::output("systemctl", &["--no-wall", "--no-block", subcommand]).await?;
+    Ok(())
+}
+
+#[tauri::command]
+async fn get_settings(state: State<'_, AppState>) -> Result<Settings> {
+    state.store.run(|db| storage::settings(db)).await
+}
+
+#[tauri::command]
+async fn save_settings(state: State<'_, AppState>, mut s: Settings) -> Result<()> {
+    s.sound_volume = s.sound_volume.min(100);
+    s.steam_grid_db_key = s
+        .steam_grid_db_key
+        .map(|key| key.trim().to_owned())
+        .filter(|key| !key.is_empty());
+    state
+        .store
+        .run(move |db| storage::save_settings(db, s))
+        .await
+}
+
+fn window(app: &AppHandle) -> Result<WebviewWindow> {
+    app.get_webview_window("main")
+        .ok_or_else(|| DeckError::missing("Window", "main"))
+}
+
+fn window_error(error: tauri::Error) -> DeckError {
+    DeckError::new("window", error.to_string())
+}
+
+fn hide_window(app: &AppHandle, state: &AppState) -> Result<()> {
+    let window = window(app)?;
+    // Leaving fullscreen before hiding keeps the next Hyprland window interactive.
+    let _ = window.set_fullscreen(false);
+    if let Err(error) = window.hide() {
+        window.minimize().map_err(|_| window_error(error))?;
+    }
+    state.activity(|activity| activity.visible = false);
+    emit(app, "deck:shown", false);
+    Ok(())
+}
+
+async fn show_window(app: &AppHandle, state: &AppState, fullscreen: bool) -> Result<()> {
+    let window = window(app)?;
+    let hide_cursor = *state
+        .cursor_hidden
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    let _ = window.set_cursor_visible(!hide_cursor);
+    window.show().map_err(window_error)?;
+    let _ = window.unminimize();
+    if std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE").is_some() {
+        let _ = compositor::reset_hyprland_overlay(state).await;
+    }
+    window
+        .set_fullscreen(fullscreen || is_console_session())
+        .map_err(window_error)?;
+    let _ = window.set_focus();
+    if std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE").is_some() {
+        let _ = compositor::focus_hyprland().await;
+    }
+    state.activity(|activity| activity.visible = true);
+    emit(app, "deck:shown", true);
+    Ok(())
+}
+
+async fn show_game_overlay(app: &AppHandle, state: &AppState) -> Result<()> {
+    let on_hyprland = std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE").is_some();
+    let window = window(app)?;
+    let mut prior_game_fs = 0;
+    if on_hyprland {
+        let observed = compositor::query_game_fullscreen_mode(state).await;
+        prior_game_fs = *state
+            .game_fullscreen
+            .lock()
+            .unwrap()
+            .get_or_insert(observed);
+        compositor::suppress_hyprland_unfullscreen(state).await;
+    }
+    emit(app, "game:overlay", true);
+    let hide_cursor = *state
+        .cursor_hidden
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    let _ = window.set_cursor_visible(!hide_cursor);
+    let _ = window.set_fullscreen(false);
+    let presented = async {
+        window.show().map_err(window_error)?;
+        let _ = window.unminimize();
+        let _ = window.set_focus();
+        if on_hyprland {
+            compositor::present_hyprland_overlay(state, prior_game_fs).await?;
+        }
+        Ok(())
+    }
+    .await;
+    if let Err(error) = presented {
+        let _ = hide_game_overlay(app, state, None).await;
+        return Err(error);
+    }
+    state.activity(|activity| {
+        activity.visible = true;
+        activity.game_mapped = true;
+    });
+    emit(app, "deck:shown", true);
+    Ok(())
+}
+
+fn ensure_unlocked(state: &AppState) -> Result<()> {
+    if state.ready.lock().unwrap().locked {
+        return Err(DeckError::new(
+            "locked",
+            "Unlock the Linux session to use PlayDeck.",
+        ));
+    }
+    Ok(())
+}
+
+async fn watch_session_lock(app: AppHandle) {
+    use futures_util::StreamExt;
+    use zbus::{zvariant::OwnedObjectPath, Proxy};
+    async fn watch(app: &AppHandle, state: &AppState) -> zbus::Result<()> {
+        let bus = state.buses.system().await?;
+        let manager = Proxy::new(
+            bus,
+            "org.freedesktop.login1",
+            "/org/freedesktop/login1",
+            "org.freedesktop.login1.Manager",
+        )
+        .await?;
+        let path: OwnedObjectPath = if let Ok(id) = std::env::var("XDG_SESSION_ID") {
+            manager.call("GetSession", &(id,)).await?
+        } else {
+            manager
+                .call("GetSessionByPID", &(std::process::id(),))
+                .await?
+        };
+        let session = Proxy::new(
+            bus,
+            "org.freedesktop.login1",
+            path,
+            "org.freedesktop.login1.Session",
+        )
+        .await?;
+        let mut hints = session.receive_property_changed::<bool>("LockedHint").await;
+        let publish = |locked| {
+            state.activity(|activity| activity.locked = locked);
+            emit(app, "session:locked", locked);
+        };
+        publish(session.get_property::<bool>("LockedHint").await?);
+        while let Some(hint) = hints.next().await {
+            publish(hint.get().await?);
+        }
+        Ok(())
+    }
+    let state = app.state::<AppState>();
+    if let Err(error) = watch(&app, &state).await {
+        eprintln!("PlayDeck: session lock status: {error}");
+    }
+}
+
+#[tauri::command]
+fn get_controller_link(state: State<'_, AppState>) -> reconnect::Link {
+    *state.link.borrow()
+}
+
+async fn resolve_active_game_window(state: &AppState, unit: Option<&str>) -> Option<String> {
+    if let Some(unit) = unit {
+        if let Some(live) = compositor::game_window(unit).await {
+            *state.game_window.lock().unwrap() = Some(live.clone());
+            return Some(live);
+        }
+    }
+    state.game_window.lock().unwrap().clone()
+}
+
+async fn hide_game_overlay(app: &AppHandle, state: &AppState, unit: Option<&str>) -> Result<()> {
+    let on_hyprland = std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE").is_some();
+    if on_hyprland {
+        compositor::unpin_shell().await?;
+    }
+    hide_window(app, state)?;
+    emit(app, "game:overlay", false);
+    let focus = if let Some(address) = resolve_active_game_window(state, unit).await {
+        compositor::resume_game_window(state, &address).await
+    } else {
+        Ok(())
+    };
+    if on_hyprland {
+        compositor::restore_hyprland_unfullscreen(state).await;
+    }
+    focus
+}
+
+#[tauri::command]
+async fn resume_game(app: AppHandle, state: State<'_, AppState>) -> Result<()> {
+    ensure_unlocked(&state)?;
+    let running = state.running.lock().await;
+    if let Some(session) = running.as_ref() {
+        if state.is_window_visible() && state.ready.lock().unwrap().game_mapped {
+            hide_game_overlay(&app, &state, Some(&session.unit)).await?;
+        }
+    }
+    Ok(())
+}
+
+async fn toggle(app: AppHandle) -> Result<()> {
+    let state = app.state::<AppState>();
+    ensure_unlocked(&state)?;
+    let running = state.running.lock().await;
+    if let Some(session) = running.as_ref() {
+        if state.ready.lock().unwrap().game_mapped {
+            if state.is_window_visible() {
+                return hide_game_overlay(&app, &state, Some(&session.unit)).await;
+            }
+            let _ = resolve_active_game_window(&state, Some(&session.unit)).await;
+            return show_game_overlay(&app, &state).await;
+        }
+        return show_window(&app, &state, true).await;
+    }
+    if state.is_window_visible() {
+        hide_window(&app, &state)
+    } else {
+        let settings = state.store.run(|db| storage::settings(db)).await?;
+        show_window(&app, &state, settings.start_fullscreen).await
+    }
+}
+
+pub(crate) fn wake_from_controller(app: &AppHandle) {
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let state = app.state::<AppState>();
+        if ensure_unlocked(&state).is_err() {
+            return;
+        }
+        let running = state.running.lock().await;
+        if let Some(session) = running.as_ref() {
+            if !state.ready.lock().unwrap().game_mapped {
+                if !state.shell_has_focus() {
+                    let _ = show_window(&app, &state, true).await;
+                }
+            } else if !state.shell_has_focus() {
+                let _ = resolve_active_game_window(&state, Some(&session.unit)).await;
+                if let Err(error) = show_game_overlay(&app, &state).await {
+                    eprintln!("PlayDeck: opening in-game overlay from PS button: {error}");
+                }
+            }
+            return;
+        }
+        if state.shell_has_focus() {
+            return;
+        }
+        let settings = state
+            .store
+            .run(|db| storage::settings(db))
+            .await
+            .unwrap_or_default();
+        if let Err(error) = show_window(&app, &state, settings.start_fullscreen).await {
+            eprintln!("PlayDeck: waking from PS button: {error}");
+        }
+    });
+}
+
+pub(crate) fn go_home_from_controller(app: &AppHandle) {
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let state = app.state::<AppState>();
+        if ensure_unlocked(&state).is_err() {
+            return;
+        }
+        let running = state.running.lock().await;
+        if let Some(session) = running.as_ref() {
+            if !state.is_window_visible() {
+                let _ = resolve_active_game_window(&state, Some(&session.unit)).await;
+                if let Err(error) = show_game_overlay(&app, &state).await {
+                    eprintln!("PlayDeck: opening Home over game from PS button: {error}");
+                    return;
+                }
+            }
+            emit(&app, "game:home", true);
+        }
+    });
+}
+
+fn setup_tray(app: &tauri::App) -> tauri::Result<()> {
+    let show_item = MenuItem::with_id(
+        app,
+        "tray_toggle",
+        "Show / Hide PlayDeck",
+        true,
+        None::<&str>,
+    )?;
+    let hide_item = MenuItem::with_id(app, "tray_hide", "Hide to Background", true, None::<&str>)?;
+    let kill_game_item = MenuItem::with_id(
+        app,
+        "tray_kill_game",
+        "Kill Running Game",
+        true,
+        None::<&str>,
+    )?;
+    let sep = PredefinedMenuItem::separator(app)?;
+    let quit_item = MenuItem::with_id(app, "tray_quit", "Close PlayDeck", true, None::<&str>)?;
+    let menu = Menu::with_items(
+        app,
+        &[&show_item, &hide_item, &kill_game_item, &sep, &quit_item],
+    )?;
+
+    let mut builder = TrayIconBuilder::with_id("playdeck-ps")
+        .menu(&menu)
+        .tooltip("PlayDeck")
+        .show_menu_on_left_click(false)
+        .on_menu_event(|app, event| {
+            let app = app.clone();
+            match event.id().as_ref() {
+                "tray_toggle" => {
+                    tauri::async_runtime::spawn(async move {
+                        if let Err(error) = toggle(app).await {
+                            eprintln!("PlayDeck: tray toggle: {error}");
+                        }
+                    });
+                }
+                "tray_hide" => {
+                    tauri::async_runtime::spawn(async move {
+                        let state = app.state::<AppState>();
+                        let running = state.running.lock().await;
+                        if let Some(session) = running.as_ref() {
+                            let _ = hide_game_overlay(&app, &state, Some(&session.unit)).await;
+                        } else {
+                            let _ = hide_window(&app, &state);
+                        }
+                    });
+                }
+                "tray_kill_game" => {
+                    tauri::async_runtime::spawn(async move {
+                        let state = app.state::<AppState>();
+                        if let Err(error) = launch::close_game(&state).await {
+                            eprintln!("PlayDeck: tray kill game: {error}");
+                        }
+                    });
+                }
+                "tray_quit" => {
+                    tauri::async_runtime::spawn(async move {
+                        let state = app.state::<AppState>();
+                        let _ = launch::close_game(&state).await;
+                        app.exit(0);
+                    });
+                }
+                _ => {}
+            }
+        })
+        .on_tray_icon_event(|tray, event| {
+            if let TrayIconEvent::Click {
+                button: MouseButton::Left,
+                button_state: MouseButtonState::Up,
+                ..
+            } = event
+            {
+                let app = tray.app_handle().clone();
+                tauri::async_runtime::spawn(async move {
+                    if let Err(error) = toggle(app).await {
+                        eprintln!("PlayDeck: tray click: {error}");
+                    }
+                });
+            }
+        });
+
+    let icon = tauri::image::Image::from_bytes(include_bytes!("../icons/tray-ps.png"))
+        .ok()
+        .or_else(|| app.default_window_icon().cloned());
+    if let Some(icon) = icon {
+        builder = builder.icon(icon);
+    }
+
+    builder.build(app)?;
+    Ok(())
+}
+
+pub fn run() {
+    let start_hidden = std::env::args().any(|arg| arg == "--background");
+    let state = AppState::new().unwrap_or_else(|error| {
+        eprintln!("PlayDeck: {error}");
+        std::process::exit(1);
+    });
+    tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            let app = app.clone();
+            tauri::async_runtime::spawn(async move {
+                if args.iter().any(|arg| arg == "--background") {
+                    return;
+                }
+                let result = if args.iter().any(|arg| arg == "--toggle") {
+                    toggle(app).await
+                } else {
+                    let state = app.state::<AppState>();
+                    let running = state.running.lock().await;
+                    if running.is_some() {
+                        drop(running);
+                        if let Err(error) = toggle(app.clone()).await {
+                            eprintln!("PlayDeck: {error}");
+                        }
+                        return;
+                    }
+                    let settings = state
+                        .store
+                        .run(|db| storage::settings(db))
+                        .await
+                        .unwrap_or_default();
+                    show_window(&app, &state, settings.start_fullscreen).await
+                };
+                if let Err(error) = result {
+                    eprintln!("PlayDeck: {error}");
+                }
+            });
+        }))
+        .manage(state)
+        .on_window_event(|win, event| {
+            if let tauri::WindowEvent::Focused(focused) = event {
+                win.state::<AppState>()
+                    .activity(|activity| activity.focused = *focused);
+            }
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                // Keep the background PS-button standby daemon alive when closed via Super+Q / Alt+F4
+                api.prevent_close();
+                let app = win.app_handle().clone();
+                tauri::async_runtime::spawn(async move {
+                    let state = app.state::<AppState>();
+                    let running = state.running.lock().await;
+                    if let Some(session) = running.as_ref() {
+                        let _ = hide_game_overlay(&app, &state, Some(&session.unit)).await;
+                    } else {
+                        let _ = hide_window(&app, &state);
+                    }
+                });
+            }
+        })
+        .setup(move |app| {
+            let handle = app.handle().clone();
+            let state = app.state::<AppState>();
+            let _ = std::fs::create_dir_all(state.artwork.directory());
+            let _ = std::fs::create_dir_all(state.artwork.media_directory());
+            let _ = std::fs::create_dir_all(state.store_service.image_directory());
+            app.asset_protocol_scope()
+                .allow_directory(state.artwork.directory(), true)?;
+            app.asset_protocol_scope()
+                .allow_directory(state.artwork.media_directory(), true)?;
+            app.asset_protocol_scope()
+                .allow_directory(state.store_service.image_directory(), true)?;
+
+            if let Err(error) = setup_tray(app) {
+                eprintln!("PlayDeck: tray setup: {error}");
+            }
+
+            if !start_hidden {
+                tauri::async_runtime::spawn(async move {
+                    let state = handle.state::<AppState>();
+                    if let Err(error) = desktop::recover_display_preview().await {
+                        eprintln!("PlayDeck: display preview recovery: {error}");
+                    }
+                    if launch::recover_game(&handle).await {
+                        if let Ok(Some(game)) = launch::running_game(handle.state::<AppState>()).await {
+                            emit(&handle, "game:recovered", game);
+                        }
+                        if state.ready.lock().unwrap().game_mapped {
+                            return;
+                        }
+                    }
+                    let settings = match state.store.run(|db| storage::settings(db)).await {
+                        Ok(settings) => settings,
+                        Err(error) => {
+                            eprintln!("PlayDeck: settings: {error}");
+                            Settings::default()
+                        }
+                    };
+                    let _guard = state.running.lock().await;
+                    if state.ready.lock().unwrap().game_mapped {
+                        return;
+                    }
+                    if let Err(error) =
+                        show_window(&handle, &state, settings.start_fullscreen).await
+                    {
+                        eprintln!("PlayDeck: showing main window: {error}");
+                    }
+                });
+            }
+            if is_console_session() {
+                let handle = app.handle().clone();
+                tauri::async_runtime::spawn(async move {
+                    match notifications::serve(handle).await {
+                        Ok(connection) => {
+                            std::future::pending::<()>().await;
+                            drop(connection);
+                        }
+                        Err(error) => eprintln!("PlayDeck: notification service: {error}"),
+                    }
+                });
+            }
+            tauri::async_runtime::spawn(watch_session_lock(app.handle().clone()));
+            tauri::async_runtime::spawn(reconnect::watch(app.handle().clone()));
+            tauri::async_runtime::spawn(system::watch_status(app.handle().clone()));
+            tauri::async_runtime::spawn(system::watch_media(app.handle().clone()));
+            tauri::async_runtime::spawn(drives::watch_mounts(app.handle().clone()));
+            let handle = app.handle().clone();
+            std::thread::Builder::new()
+                .name("playdeck-controller".into())
+                .spawn(move || controller::run(handle))?;
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            get_games,
+            add_game,
+            update_game,
+            remove_game,
+            launch_game,
+            launch::running_game,
+            drives::game_drive,
+            close_game,
+            get_controller_link,
+            resume_game,
+            fetch_art,
+            get_store_featured,
+            search_store_games,
+            get_store_game_details,
+            get_store_deals,
+            get_store_vendor_list,
+            get_store_price_comparison,
+            cache_store_image,
+            resolve_cached_store_images,
+            get_store_wishlist,
+            toggle_store_wishlist,
+            open_store_url,
+            get_media_apps,
+            launch_media_app,
+            get_system_status,
+            notifications::desktop_notifications,
+            desktop::desktop_apps,
+            desktop::launch_desktop_app,
+            desktop::desktop_windows,
+            desktop::switch_desktop_window,
+            desktop::displays,
+            desktop::preview_display,
+            desktop::finish_display,
+            devices::audio_state,
+            devices::select_audio,
+            devices::mute_microphone,
+            devices::network_state,
+            devices::connect_network,
+            devices::bluetooth_state,
+            devices::connect_bluetooth,
+            devices::confirm_bluetooth,
+            set_volume,
+            media_control,
+            is_console_session,
+            is_window_shown,
+            set_cursor_hidden,
+            power_action,
+            get_settings,
+            save_settings,
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running PlayDeck");
+}

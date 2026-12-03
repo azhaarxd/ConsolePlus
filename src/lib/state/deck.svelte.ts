@@ -1,0 +1,1607 @@
+// Central Svelte 5 state store for PlayDeck.
+// Coordinates 1:1 PS5 choreography, focus scopes, Welcome Hub, PS Store, Game Library,
+// Trophy cabinet, Keep-in-Home pins, games, media, system status, toasts, and suspend lifecycle.
+
+import {
+  IS_MOCK,
+  activate_mock_home_events,
+  add_game,
+  close_game,
+  running_game,
+  audio_state,
+  desktop_notifications,
+  type DesktopNotification,
+  mute_microphone,
+  fetch_art,
+  game_drive,
+  type GameDrive,
+  get_controller_link,
+  get_games,
+  get_media_apps,
+  get_settings,
+  get_system_status,
+  is_console_session,
+  is_window_shown,
+  launch_game,
+  launch_media_app,
+  listen_event,
+  media_control,
+  power_action,
+  remove_game,
+  resume_game,
+  save_settings,
+  set_volume,
+  simulate_mock_drive_scan,
+  simulate_mock_game_exit,
+  update_game,
+} from "../api";
+import { tick } from "svelte";
+import { exploreStories, type ExploreStory } from "../explore";
+import { focusManager } from "../focus.svelte";
+import { controllerState, setBackendController, setInputSuspended } from "../input.svelte";
+import {
+  playBack,
+  playControlCenter,
+  playLaunch,
+  playLoginToHome,
+  playNotify,
+  playSelect,
+  playTab,
+  setAudioSuspended,
+  setHomeMusicEnabled,
+  setSoundVolume,
+} from "../sound";
+import { HOME_INTRO_SWEEP_AT_SECONDS } from "../homeIntroTiming";
+import type {
+  ControllerButton,
+  ControllerLink,
+  FoundGame,
+  Game,
+  MediaApp,
+  MediaControlAction,
+  NewGameInput,
+  NowPlaying,
+  PlayDeckEventMap,
+  PowerAction,
+  Settings,
+  SystemStatus,
+} from "../types";
+
+export type ScreenStage = "boot" | "profile" | "main";
+export type MainTab = "games" | "media";
+export type OverlayKind =
+  | "control-center"
+  | "search"
+  | "settings"
+  | "game-menu"
+  | "game-library"
+  | "trophies"
+  | "ps-store"
+  | "ps-plus"
+  | "ps-now"
+  | "explore-story"
+  | "game-info"
+  | null;
+export type HomeIntroPhase = "pre" | "sweep" | "expand" | "ready";
+export type OnlinePresence = "online" | "busy" | "offline";
+export type WelcomeWallpaper = "cobalt" | "golden" | "nebula" | "shapes" | "obsidian";
+
+export type HomeRibbonItem =
+  | { id: "sys-store"; kind: "store"; title: string }
+  | { id: "sys-explore"; kind: "explore"; title: string }
+  | { id: "ps-plus" | "ps-now"; kind: "service"; title: string }
+  | { id: "sys-welcome"; kind: "welcome"; title: string }
+  | { id: string; kind: "game"; title: string; game: Game; pinned: boolean }
+  | { id: "sys-library"; kind: "library"; title: string };
+
+export type TrophyRank = "platinum" | "gold" | "silver" | "bronze";
+
+export type TrophyEntry = {
+  id: string;
+  title: string;
+  description: string;
+  rank: TrophyRank;
+  unlocked: boolean;
+  rarityPct: string;
+};
+
+export type GameTrophySummary = {
+  gameId: string;
+  progressPct: number;
+  earned: Record<TrophyRank, number>;
+  total: Record<TrophyRank, number>;
+  entries: TrophyEntry[];
+};
+
+export type UserProfile = {
+  id: string;
+  name: string;
+  handle: string;
+  gradient: [string, string];
+  initials: string;
+  avatarMotif: "astro" | "shapes" | "blade" | "guest";
+  avatarUrl?: string;
+  psPlus?: boolean;
+};
+
+export type ToastItem = {
+  id: string;
+  title: string;
+  subtitle?: string;
+  kind: "info" | "game-found" | "session" | "launch" | "trophy";
+  createdAt: number;
+  foundGame?: FoundGame;
+};
+
+export const PROFILES: UserProfile[] = [
+  {
+    id: "player-one",
+    name: "Azhaar",
+    handle: "Azhaar_PSN",
+    gradient: ["#0070d1", "#002663"],
+    initials: "AZ",
+    avatarMotif: "astro",
+    psPlus: true,
+  },
+  {
+    id: "player-two",
+    name: "NightOwl",
+    handle: "NightOwl_99",
+    gradient: ["#253858", "#0d1321"],
+    initials: "NO",
+    avatarMotif: "blade",
+    psPlus: false,
+  },
+  {
+    id: "guest",
+    name: "Quick Play",
+    handle: "Temporary User",
+    gradient: ["#2c313c", "#14171f"],
+    initials: "QP",
+    avatarMotif: "shapes",
+    psPlus: false,
+  },
+];
+
+function loadLocalJson<T>(key: string, fallback: T): T {
+  if (typeof localStorage === "undefined") return fallback;
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as T) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+const savedProfileAvatars = loadLocalJson<Record<string, string>>("playdeck.profile-avatars", {});
+if (typeof savedProfileAvatars === "object" && savedProfileAvatars !== null) {
+  for (const profile of PROFILES) {
+    const avatarUrl = savedProfileAvatars[profile.id];
+    if (typeof avatarUrl === "string" && avatarUrl.startsWith("data:image/")) {
+      profile.avatarUrl = avatarUrl;
+    }
+  }
+}
+
+function saveLocalJson(key: string, value: unknown): void {
+  if (typeof localStorage === "undefined") return;
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function buildGameTrophies(game: Game): GameTrophySummary {
+  const mins = game.playtimeMinutes || 0;
+  const hasLaunched = Boolean(game.lastPlayed) || mins > 0;
+  const entries: TrophyEntry[] = [
+    {
+      id: `${game.id}-t1`,
+      title: "First Footsteps",
+      description: `Begin your journey in ${game.title}.`,
+      rank: "bronze",
+      unlocked: hasLaunched,
+      rarityPct: "88.4%",
+    },
+    {
+      id: `${game.id}-t2`,
+      title: "Into the Rhythm",
+      description: "Play for at least 30 minutes.",
+      rank: "bronze",
+      unlocked: mins >= 30,
+      rarityPct: "72.1%",
+    },
+    {
+      id: `${game.id}-t3`,
+      title: "Seasoned Challenger",
+      description: "Accumulate over 3 hours of playtime.",
+      rank: "bronze",
+      unlocked: mins >= 180,
+      rarityPct: "54.6%",
+    },
+    {
+      id: `${game.id}-t4`,
+      title: "Relentless Momentum",
+      description: "Surpass 10 hours of total playtime.",
+      rank: "silver",
+      unlocked: mins >= 600,
+      rarityPct: "31.8%",
+    },
+    {
+      id: `${game.id}-t5`,
+      title: "Master of the Realm",
+      description: "Surpass 25 hours of dedicated mastery.",
+      rank: "silver",
+      unlocked: mins >= 1500,
+      rarityPct: "16.2%",
+    },
+    {
+      id: `${game.id}-t6`,
+      title: "Apex Sovereign",
+      description: "Reach 45 hours and conquer every major trial.",
+      rank: "gold",
+      unlocked: mins >= 2700,
+      rarityPct: "6.4%",
+    },
+    {
+      id: `${game.id}-plat`,
+      title: `${game.title} Platinum`,
+      description: "Unlock all other trophies in this title.",
+      rank: "platinum",
+      unlocked: mins >= 2700 && hasLaunched,
+      rarityPct: "2.9%",
+    },
+  ];
+
+  const earned: Record<TrophyRank, number> = {
+    platinum: 0,
+    gold: 0,
+    silver: 0,
+    bronze: 0,
+  };
+  const total: Record<TrophyRank, number> = {
+    platinum: 0,
+    gold: 0,
+    silver: 0,
+    bronze: 0,
+  };
+
+  const weights: Record<TrophyRank, number> = {
+    bronze: 15,
+    silver: 30,
+    gold: 90,
+    platinum: 0,
+  };
+  let earnedPoints = 0;
+  let maxPoints = 0;
+
+  for (const t of entries) {
+    total[t.rank] += 1;
+    maxPoints += weights[t.rank];
+    if (t.unlocked) {
+      earned[t.rank] += 1;
+      earnedPoints += weights[t.rank];
+    }
+  }
+
+  const progressPct =
+    maxPoints > 0 ? Math.min(100, Math.round((earnedPoints / maxPoints) * 100)) : 0;
+
+  return {
+    gameId: game.id,
+    progressPct,
+    earned,
+    total,
+    entries,
+  };
+}
+
+class PlayDeckStore {
+  stage = $state<ScreenStage>("boot");
+  activeTab = $state<MainTab>("games");
+  overlayStack = $state<NonNullable<OverlayKind>[]>([]);
+  overlay = $derived<OverlayKind>(this.overlayStack[this.overlayStack.length - 1] ?? null);
+  activeProfile = $state<UserProfile>(PROFILES[0]);
+  consoleSession = $state(false);
+
+  // PS5 Persistent UI State
+  onlineStatus = $state<OnlinePresence>(
+    loadLocalJson<OnlinePresence>("playdeck.ps5.online", "online")
+  );
+  micMuted = $state<boolean | null>(null);
+  pinnedGameIds = $state<string[]>(loadLocalJson<string[]>("playdeck.ps5.pinned", []));
+  showWelcomeOnHome = $state(loadLocalJson("playdeck.ps5.welcomeOnHome", false));
+  welcomeWallpaper = $state<WelcomeWallpaper>(
+    loadLocalJson<WelcomeWallpaper>("playdeck.ps5.wallpaper", "cobalt")
+  );
+  controlCenterInitialDock = $state<string>("cc-dock-home");
+  trophiesTargetGameId = $state<string | null>(null);
+
+  // PS5 choreography states
+  sessionLocked = $state(false);
+  windowRevealed = $state<boolean>(IS_MOCK);
+  profileDissolving = $state<boolean>(false);
+  homeIntroPhase = $state<HomeIntroPhase>("ready");
+  tabSlideDir = $state<-1 | 1>(1);
+  tabAnimTick = $state<number>(0);
+  hubScrolled = $state<boolean>(false);
+
+  games = $state<Game[]>([]);
+  focusedRibbonId = $state<string>("sys-explore");
+  exploreStory = $state(0);
+  articleStory = $state<ExploreStory>(exploreStories[0]);
+  focusedGameId = $state<string>("");
+  focusedMediaId = $state<string>("spotify");
+
+  mediaApps = $state<MediaApp[]>([]);
+  nowPlaying = $state<NowPlaying>(null);
+
+  systemStatus = $state<SystemStatus>({
+    volume: 70,
+    muted: false,
+    wifi: { connected: true, ssid: "Wayland-5G", strength: 85 },
+    battery: { percent: 85, charging: false },
+    controller: undefined,
+  });
+
+  settings = $state<Settings>({
+    accentColor: "#0070d1",
+    soundVolume: 75,
+    steamGridDbKey: "",
+    startFullscreen: true,
+    homeMusic: true,
+    wakeTheme: "cobalt",
+  });
+
+  // Launch & suspend lifecycle
+  controllerLink = $state<ControllerLink>("idle");
+  isControllerConnected = $derived<boolean>(
+    this.controllerLink === "connected" ||
+      Boolean(this.systemStatus.controller?.connected) ||
+      controllerState.gamepadId !== null
+  );
+  keyboardLaunch = $state(false);
+  showControllerNotice = $state(false);
+  private noticeTimer: ReturnType<typeof setTimeout> | undefined;
+  launchingGameId = $state<string | null>(null);
+  waitingForGameWindow = $state(false);
+  /** A game on an external drive that is not connected: asks the user to connect it. */
+  drivePrompt = $state<{ gameId: string; title: string; label: string; connected: boolean } | null>(null);
+  /** The drive the launching game runs from, for the "don't unplug" notice. */
+  launchDrive = $state<{ gameId: string; label: string } | null>(null);
+  private drivePromptToken = 0;
+  private drivePromptTimer: ReturnType<typeof setTimeout> | undefined;
+  private checkingDrive = false;
+  runningGameId = $state<string | null>(null);
+  closingGameId = $state<string | null>(null);
+  runningStartedAt = $state<number | null>(null);
+  suspendedForGame = $state<boolean>(false);
+  controlCenterFromGame = $state<boolean>(false);
+  inGameOverlayActive = $derived<boolean>(
+    Boolean(this.runningGameId && this.controlCenterFromGame)
+  );
+  lastSessionMinutes = $state<Record<string, number>>(
+    IS_MOCK ? { astro: 95, miles: 140, souls: 42, jak: 68, starfighter: 55 } : {}
+  );
+
+  // Notifications & Toasts
+  toasts = $state<ToastItem[]>([]);
+  desktopNotifications = $state<DesktopNotification[]>([]);
+  doNotDisturb = $state(loadLocalJson("playdeck.doNotDisturb", false));
+  notificationHistory = $state<ToastItem[]>([]);
+
+  // Settings deep-link
+  settingsInitialSection = $state<
+    "users" | "system" | "games" | "appearance" | "theme" | "network" | "integrations" | "controller" | "apps" | "displays" | null
+  >(null);
+  settingsEditGameId = $state<string | null>(null);
+
+  // 12-hour light PS5 clock ("8:06 PM")
+  clockText = $state<string>("");
+  private clockTimer: ReturnType<typeof setInterval> | null = null;
+  private toastTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  private introTimers: Array<ReturnType<typeof setTimeout>> = [];
+
+  // Ordered Games (pinned "Keep in Home" first, preserving relative order)
+  orderedGames = $derived.by<Game[]>(() => {
+    if (this.pinnedGameIds.length === 0) return this.games;
+    const pinnedSet = new Set(this.pinnedGameIds);
+    const pinned = this.games.filter((g) => pinnedSet.has(g.id));
+    const rest = this.games.filter((g) => !pinnedSet.has(g.id));
+    return [...pinned, ...rest];
+  });
+
+  // 1:1 PS5 Games Crossbar Ribbon:
+  // [0] PlayStation Store -> [1] Welcome Hub -> [2..N+1] Games -> [Last] Game Library
+  ribbonItems = $derived.by<HomeRibbonItem[]>(() => {
+    const pinnedSet = new Set(this.pinnedGameIds);
+    return [
+      { id: "sys-store", kind: "store", title: "PlayStation Store" },
+      { id: "sys-explore", kind: "explore", title: "Explore" },
+      ...this.orderedGames.map(
+        (g): HomeRibbonItem => ({
+          id: g.id,
+          kind: "game",
+          title: g.title,
+          game: g,
+          pinned: pinnedSet.has(g.id),
+        })
+      ),
+      { id: "ps-plus", kind: "service", title: "PlayStation Plus" },
+      { id: "ps-now", kind: "service", title: "PlayStation Now" },
+      ...(this.showWelcomeOnHome ? [{ id: "sys-welcome", kind: "welcome", title: "Welcome" } as const] : []),
+      { id: "sys-library", kind: "library", title: "Game Library" },
+    ];
+  });
+
+  activeRibbonItem = $derived.by<HomeRibbonItem>(() => {
+    const found = this.ribbonItems.find((item) => item.id === this.focusedRibbonId);
+    if (found) return found;
+    return this.ribbonItems[1];
+  });
+
+  focusedGame = $derived<Game | null>(
+    this.games.find((g) => g.id === this.focusedGameId) ??
+      this.orderedGames[0] ??
+      null
+  );
+
+  runningGame = $derived<Game | null>(
+    this.runningGameId
+      ? this.games.find((g) => g.id === this.runningGameId) ?? null
+      : null
+  );
+
+  focusedMediaApp = $derived<MediaApp | null>(
+    this.mediaApps.find((m) => m.id === this.focusedMediaId) ??
+      this.mediaApps[0] ??
+      null
+  );
+
+  actionableToast = $derived<ToastItem | null>(
+    this.toasts.find((t) => t.kind === "game-found") ?? null
+  );
+
+  // Aggregate PSN-style Trophy Cabinet across all titles
+  trophyCabinet = $derived.by(() => {
+    const byGame = new Map<string, GameTrophySummary>();
+    const totals: Record<TrophyRank, number> = {
+      platinum: 0,
+      gold: 0,
+      silver: 0,
+      bronze: 0,
+    };
+    let points = 0;
+    for (const g of this.games) {
+      const summary = buildGameTrophies(g);
+      byGame.set(g.id, summary);
+      totals.platinum += summary.earned.platinum;
+      totals.gold += summary.earned.gold;
+      totals.silver += summary.earned.silver;
+      totals.bronze += summary.earned.bronze;
+      points +=
+        summary.earned.platinum * 300 +
+        summary.earned.gold * 90 +
+        summary.earned.silver * 30 +
+        summary.earned.bronze * 15;
+    }
+    const level = Math.max(1, 100 + Math.floor(points / 60));
+    const nextLevelPct = Math.round(((points % 60) / 60) * 100);
+    return { byGame, totals, level, nextLevelPct };
+  });
+
+  totalPlaytimeHours = $derived.by(() => {
+    const mins = this.games.reduce((acc, g) => acc + (g.playtimeMinutes || 0), 0);
+    return Math.round((mins / 60) * 10) / 10;
+  });
+
+  private attachRecoveredGame({ id, mapped, waiting }: PlayDeckEventMap["game:recovered"]) {
+    if (this.runningGameId) return;
+    this.stage = "main";
+    this.homeIntroPhase = "ready";
+    if (!mapped) {
+      this.launchingGameId = id;
+      this.waitingForGameWindow = waiting;
+      return;
+    }
+    this.launchingGameId = null;
+    this.waitingForGameWindow = false;
+    this.runningGameId = id;
+    this.enterGameSuspend();
+  }
+
+  async init(): Promise<() => void> {
+    this.updateClock();
+    this.startClockTimer();
+
+    let linkVersion = 0;
+    const unsubs = await Promise.all([
+      listen_event("controller:link", (link) => {
+        linkVersion++;
+        this.controllerLink = link;
+        if (link === "connected") this.revealControllerNotice();
+      }),
+      listen_event("game:overlay", (open) => {
+        if (!this.runningGameId) return;
+        if (open) {
+          this.stage = "main";
+          this.homeIntroPhase = "ready";
+          this.controlCenterFromGame = true;
+          this.exitGameSuspend();
+          playControlCenter(true);
+          this.openOverlay("control-center", {
+            dockId: "cc-dock-switcher",
+            focusId: "cc-card-game-primary",
+          });
+        } else {
+          this.closeAllOverlays();
+          this.enterGameSuspend();
+        }
+      }),
+      listen_event("game:home", () => {
+        if (!this.runningGameId) return;
+        this.stage = "main";
+        this.homeIntroPhase = "ready";
+        this.goHome();
+      }),
+      listen_event("game:recovered", (id) => this.attachRecoveredGame(id)),
+      listen_event("game:waiting", (id) => {
+        if (this.launchingGameId === id) this.waitingForGameWindow = true;
+      }),
+      listen_event("game:launch-ended", ({ id, closed }) => {
+        if (this.launchingGameId !== id) return;
+        this.launchingGameId = null;
+        this.waitingForGameWindow = false;
+        this.closingGameId = null;
+        this.keyboardLaunch = false;
+        if (!closed) {
+          const title = this.games.find((game) => game.id === id)?.title ?? "game";
+          this.reportCommandError(`Could not launch ${title}`, new Error("The game exited before opening a window."));
+        }
+      }),
+      listen_event("game:started", ({ id }) => {
+        this.launchingGameId = null;
+        this.waitingForGameWindow = false;
+        this.runningGameId = id;
+        this.runningStartedAt = Date.now();
+        this.closeAllOverlays();
+        this.hubScrolled = false;
+        this.clearIntroTimers();
+        this.enterGameSuspend();
+      }),
+      listen_event("game:exited", ({ id, sessionMinutes }) => {
+        this.lastSessionMinutes = {
+          ...this.lastSessionMinutes,
+          [id]: sessionMinutes,
+        };
+        const nowIso = new Date().toISOString();
+        this.games = this.games.map((g) =>
+          g.id === id
+            ? {
+                ...g,
+                playtimeMinutes: g.playtimeMinutes + sessionMinutes,
+                lastPlayed: nowIso,
+              }
+            : g
+        );
+        if (this.overlay) this.closeAllOverlays();
+        this.keyboardLaunch = false;
+        this.controlCenterFromGame = false;
+        this.runningGameId = null;
+        this.closingGameId = null;
+        this.runningStartedAt = null;
+        this.launchingGameId = null;
+        this.stage = "main";
+        this.homeIntroPhase = "ready";
+        this.focusedGameId = id;
+        this.focusedRibbonId = id;
+        this.exitGameSuspend();
+        const finishedGame = this.games.find((g) => g.id === id);
+        if (finishedGame) {
+          this.pushToast({
+            title: `${finishedGame.title}`,
+            subtitle: `Game closed • ${sessionMinutes}m session`,
+            kind: "session",
+          });
+        }
+      }),
+      listen_event("system:status", (status) => {
+        const wasConnected = Boolean(this.systemStatus.controller?.connected);
+        this.systemStatus = status;
+        const nowConnected = Boolean(status.controller?.connected);
+        setBackendController(!IS_MOCK && nowConnected);
+        if (!wasConnected && nowConnected) {
+          this.revealControllerNotice();
+        }
+      }),
+      listen_event("media:nowPlaying", (np) => {
+        this.nowPlaying = np;
+      }),
+      listen_event("drive:gameFound", (found) => {
+        this.pushToast({
+          title: `New game found: ${found.title}`,
+          subtitle: "Add to Home?",
+          kind: "game-found",
+          foundGame: found,
+        });
+      }),
+      listen_event("desktop:notification", (notification) => {
+        const existing = this.desktopNotifications.some((item) => item.id === notification.id);
+        this.desktopNotifications = [notification, ...this.desktopNotifications.filter((item) => item.id !== notification.id)].slice(0, 40);
+        if (!existing && !this.doNotDisturb && this.windowRevealed && !this.sessionLocked) {
+          this.pushToast({ title: notification.title, subtitle: notification.app, kind: "info" }, undefined, false);
+        }
+      }),
+      listen_event("desktop:notification-closed", (id) => {
+        this.desktopNotifications = this.desktopNotifications.filter((item) => item.id !== id);
+      }),
+      listen_event("session:locked", (locked) => { this.sessionLocked = locked; }),
+      listen_event("deck:shown", (visible) => {
+        this.windowRevealed = visible;
+        if (visible) this.revealControllerNotice();
+      }),
+    ]);
+
+    void desktop_notifications().then((items) => {
+      const known = new Set(this.desktopNotifications.map((item) => item.id));
+      this.desktopNotifications = [...this.desktopNotifications, ...items.filter((item) => !known.has(item.id))].slice(0, 40);
+    }).catch(() => {});
+    void running_game().then((id) => { if (id) this.attachRecoveredGame(id); }).catch(() => {});
+    const version = linkVersion;
+    get_controller_link()
+      .then((link) => {
+        if (linkVersion === version) this.controllerLink = link;
+      })
+      .catch(() => {
+        if (linkVersion === version) this.controllerLink = "unavailable";
+      });
+
+    const [games, media, status, settings, consoleSession, windowShown] = await Promise.allSettled([
+      get_games(),
+      get_media_apps(),
+      get_system_status(),
+      get_settings(),
+      is_console_session(),
+      is_window_shown(),
+    ]);
+    if (games.status === "fulfilled") {
+      this.games = games.value;
+      const defaultGame = this.orderedGames[0];
+      this.focusedGameId ||= defaultGame?.id ?? "";
+    }
+    if (media.status === "fulfilled") {
+      this.mediaApps = media.value;
+      this.focusedMediaId ||= media.value[0]?.id ?? "";
+    }
+    if (status.status === "fulfilled") {
+      this.systemStatus = status.value;
+      setBackendController(!IS_MOCK && (status.value.controller?.connected ?? false));
+    }
+    if (settings.status === "fulfilled") {
+      this.settings = settings.value;
+      this.applySettingsSideEffects(settings.value);
+    }
+    if (consoleSession.status === "fulfilled") {
+      this.consoleSession = consoleSession.value;
+    }
+    if (windowShown.status === "fulfilled" && windowShown.value) {
+      this.windowRevealed = true;
+    }
+    for (const result of [games, media, status, settings, consoleSession]) {
+      if (result.status === "rejected") {
+        this.reportCommandError("Could not load PlayDeck data", result.reason);
+      }
+    }
+
+    return () => {
+      this.stopClockTimer();
+      this.clearIntroTimers();
+      for (const timer of this.toastTimers.values()) clearTimeout(timer);
+      this.toastTimers.clear();
+      clearTimeout(this.noticeTimer);
+      unsubs.forEach((fn) => fn());
+    };
+  }
+
+  revealControllerNotice(durationMs = 3600): void {
+    clearTimeout(this.noticeTimer);
+    this.showControllerNotice = true;
+    this.noticeTimer = setTimeout(() => {
+      this.showControllerNotice = false;
+    }, durationMs);
+  }
+
+  applySettingsSideEffects(s: Settings): void {
+    setSoundVolume(s.soundVolume);
+    setHomeMusicEnabled(s.homeMusic !== false);
+    if (typeof document !== "undefined") {
+      document.documentElement.style.setProperty("--accent", s.accentColor);
+    }
+  }
+
+  setOnlineStatus(status: OnlinePresence): void {
+    this.onlineStatus = status;
+    saveLocalJson("playdeck.ps5.online", status);
+  }
+
+  async refreshMicrophone(): Promise<void> {
+    try { this.micMuted = (await audio_state()).micMuted; }
+    catch { this.micMuted = null; }
+  }
+
+  async toggleMicMute(): Promise<void> {
+    try {
+      const current = (await audio_state()).micMuted;
+      if (current === null) throw new Error("No default microphone is available.");
+      this.micMuted = (await mute_microphone(!current)).micMuted;
+    } catch (error) {
+      await this.refreshMicrophone();
+      this.reportCommandError("Could not change microphone mute", error);
+    }
+  }
+
+  togglePinGame(id: string): void {
+    const exists = this.pinnedGameIds.includes(id);
+    this.pinnedGameIds = exists
+      ? this.pinnedGameIds.filter((x) => x !== id)
+      : [id, ...this.pinnedGameIds];
+    saveLocalJson("playdeck.ps5.pinned", this.pinnedGameIds);
+    const g = this.games.find((item) => item.id === id);
+    if (g) {
+      this.pushToast({
+        title: exists ? `Unpinned ${g.title}` : `Kept ${g.title} in Home`,
+        subtitle: exists ? "Standard recent order restored" : "Pinned to front of Games row",
+        kind: "info",
+      });
+    }
+  }
+
+  isGamePinned(id: string): boolean {
+    return this.pinnedGameIds.includes(id);
+  }
+
+  setWelcomeOnHome(show: boolean): void {
+    this.showWelcomeOnHome = show;
+    saveLocalJson("playdeck.ps5.welcomeOnHome", show);
+    if (!show && this.focusedRibbonId === "sys-welcome") {
+      this.focusedRibbonId = "sys-explore";
+      focusManager.rememberZoneFocus("main", "home-tiles", "ribbon-tile-sys-explore");
+    }
+  }
+
+  openStory(story: ExploreStory): void {
+    this.articleStory = story;
+    this.openOverlay("explore-story");
+  }
+
+  cycleWelcomeWallpaper(): void {
+    const order: WelcomeWallpaper[] = ["cobalt", "golden", "nebula", "shapes", "obsidian"];
+    const next = order[(order.indexOf(this.welcomeWallpaper) + 1) % order.length];
+    this.welcomeWallpaper = next;
+    saveLocalJson("playdeck.ps5.wallpaper", next);
+  }
+
+  setWelcomeWallpaper(wp: WelcomeWallpaper): void {
+    this.welcomeWallpaper = wp;
+    saveLocalJson("playdeck.ps5.wallpaper", wp);
+  }
+
+  private clearIntroTimers(): void {
+    for (const t of this.introTimers) clearTimeout(t);
+    this.introTimers = [];
+  }
+
+  // -------------------------------------------------------------------------
+  // Boot -> Profile -> PS5 Small-Ribbon-Sweep & Enlarge Handoff
+  // -------------------------------------------------------------------------
+
+  completeBoot(): void {
+    if (this.stage !== "boot") return;
+    this.stage = "profile";
+    focusManager.setBaseScope("profile", `profile-${PROFILES[0].id}`);
+  }
+
+  get effectsMode(): "full" | "reduced" | "off" {
+    const preference = this.settings.effects;
+    if (preference && preference !== "system") return preference;
+    return typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches
+      ? "reduced" : "full";
+  }
+
+  selectProfile(profile: UserProfile): void {
+    if (this.profileDissolving) return;
+    playLoginToHome();
+    this.clearIntroTimers();
+
+    this.activeProfile = profile;
+    this.activeTab = "games";
+    this.hubScrolled = false;
+
+    this.focusedGameId = this.orderedGames[0]?.id ?? "";
+    this.focusedRibbonId = "sys-explore";
+    this.exploreStory = 0;
+
+    const fullIntro = this.effectsMode === "full";
+    this.homeIntroPhase = fullIntro ? "pre" : "ready";
+    this.profileDissolving = fullIntro;
+    this.stage = "main";
+
+    const firstTileId = `ribbon-tile-${this.focusedRibbonId}`;
+    focusManager.rememberZoneFocus("main", "explore-news", "news-0");
+    focusManager.rememberZoneFocus("main", "home-actions", "home-play-btn");
+    focusManager.rememberZoneFocus("main", "home-tiles", firstTileId);
+    focusManager.setBaseScope("main", firstTileId);
+    if (!fullIntro) {
+      activate_mock_home_events();
+      return;
+    }
+
+    this.introTimers.push(
+      setTimeout(() => {
+        if (this.stage === "main" && !this.suspendedForGame) {
+          this.homeIntroPhase = "sweep";
+        }
+      }, HOME_INTRO_SWEEP_AT_SECONDS * 1000)
+    );
+
+    this.introTimers.push(
+      setTimeout(() => {
+        this.profileDissolving = false;
+      }, 500)
+    );
+
+    this.introTimers.push(
+      setTimeout(() => {
+        if (this.stage === "main" && !this.suspendedForGame) {
+          this.homeIntroPhase = "expand";
+        }
+      }, 3290)
+    );
+
+    this.introTimers.push(
+      setTimeout(() => {
+        if (this.stage === "main") {
+          this.homeIntroPhase = "ready";
+        }
+        if (this.controllerLink === "connected") this.revealControllerNotice();
+        activate_mock_home_events();
+      }, 3810)
+    );
+  }
+
+  updateProfileAvatar(avatarUrl: string | null): void {
+    const profile = PROFILES.find((item) => item.id === this.activeProfile.id);
+    if (!profile) throw new Error("The active profile could not be found.");
+    const saved = loadLocalJson<Record<string, string>>("playdeck.profile-avatars", {});
+    const avatars = typeof saved === "object" && saved !== null && !Array.isArray(saved) ? saved : {};
+    if (avatarUrl) avatars[profile.id] = avatarUrl;
+    else delete avatars[profile.id];
+    if (typeof localStorage === "undefined") {
+      throw new Error("Local storage is unavailable.");
+    }
+    try {
+      localStorage.setItem("playdeck.profile-avatars", JSON.stringify(avatars));
+    } catch (error) {
+      throw new Error(`Could not save the profile photo: ${error instanceof Error ? error.message : String(error)}`);
+    }
+    if (avatarUrl) profile.avatarUrl = avatarUrl;
+    else delete profile.avatarUrl;
+    this.activeProfile = { ...profile };
+  }
+
+  switchProfileScreen(): void {
+    this.clearIntroTimers();
+    this.profileDissolving = false;
+    this.hubScrolled = false;
+    this.closeAllOverlays();
+    this.stage = "profile";
+    focusManager.setBaseScope("profile", `profile-${this.activeProfile.id}`);
+  }
+
+  // -------------------------------------------------------------------------
+  // Tabs, Game Hub Dive & Overlays
+  // -------------------------------------------------------------------------
+
+  setTab(tab: MainTab, fromShoulder = false): void {
+    if (this.activeTab === tab) return;
+    const dir: -1 | 1 = tab === "media" ? 1 : -1;
+    this.tabSlideDir = dir;
+    this.tabAnimTick += 1;
+    this.hubScrolled = false;
+
+    if (fromShoulder) playTab(dir);
+    else playSelect();
+    this.activeTab = tab;
+
+    if (fromShoulder && this.overlay === null && this.stage === "main") {
+      queueMicrotask(() => {
+        if (tab === "games") {
+          const targetId = `ribbon-tile-${this.focusedRibbonId || "sys-explore"}`;
+          focusManager.focusZone("home-tiles", targetId, false);
+        } else {
+          const targetId = this.focusedMediaApp
+            ? `media-tile-${this.focusedMediaApp.id}`
+            : "top-tab-media";
+          focusManager.focusZone("media-tiles", targetId, false);
+        }
+      });
+    }
+  }
+
+  setHubScrolled(scrolled: boolean): void {
+    this.hubScrolled = scrolled;
+  }
+
+  openOverlay(
+    kind: NonNullable<OverlayKind>,
+    opts?: {
+      section?:
+        | "users"
+        | "system"
+        | "games"
+        | "appearance"
+        | "network"
+        | "integrations"
+        | "controller"
+        | "apps"
+        | "displays";
+      editGameId?: string | null;
+      dockId?: string;
+      focusId?: string;
+      trophyGameId?: string | null;
+    }
+  ): void {
+    if (kind === "settings") this.settingsInitialSection = opts?.section ?? null;
+    if (opts?.editGameId !== undefined) this.settingsEditGameId = opts.editGameId;
+    if (opts?.dockId) this.controlCenterInitialDock = opts.dockId;
+    else if (kind === "control-center") this.controlCenterInitialDock = "cc-dock-home";
+    if (opts?.trophyGameId !== undefined) this.trophiesTargetGameId = opts.trophyGameId;
+
+    if (this.overlay === kind) return;
+
+    const existing = this.overlayStack.indexOf(kind);
+    if (existing >= 0) {
+      const firstCovered = this.overlayStack[existing + 1];
+      this.overlayStack = this.overlayStack.slice(0, existing + 1);
+      focusManager.popScope(firstCovered);
+      return;
+    }
+    this.overlayStack = [...this.overlayStack, kind];
+    const initialId =
+      opts?.focusId ??
+      (kind === "control-center" ? this.controlCenterInitialDock : undefined);
+    focusManager.pushScope(kind, initialId);
+  }
+
+  closeOverlay(silent = false): void {
+    if (!this.overlay) return;
+    const closing = this.overlay;
+    if (!silent) {
+      if (closing === "control-center") playControlCenter(false);
+      else playBack();
+    }
+    this.overlayStack = this.overlayStack.slice(0, -1);
+    if (closing === "settings") this.settingsEditGameId = null;
+    focusManager.popScope(closing);
+  }
+
+  closeAllOverlays(): void {
+    const first = this.overlayStack[0];
+    if (!first) return;
+    this.overlayStack = [];
+    this.settingsEditGameId = null;
+    focusManager.popScope(first);
+  }
+
+  toggleControlCenter(dockId = "cc-dock-home"): void {
+    if (this.stage !== "main" && !this.suspendedForGame) return;
+
+    if (this.suspendedForGame) {
+      this.controlCenterFromGame = true;
+      this.exitGameSuspend();
+      playControlCenter(true);
+      this.openOverlay("control-center", {
+        dockId: "cc-dock-switcher",
+        focusId: this.runningGameId ? "cc-card-game-primary" : dockId,
+      });
+      return;
+    }
+
+    if (this.overlay === "control-center") {
+      this.closeOverlay();
+      if (this.runningGameId && this.controlCenterFromGame) {
+        this.returnToGame();
+      }
+    } else {
+      if (!this.overlayStack.includes("control-center")) this.controlCenterFromGame = false;
+      playControlCenter(true);
+      this.openOverlay("control-center", {
+        dockId,
+        focusId: this.runningGameId ? "cc-card-game-primary" : dockId,
+      });
+    }
+  }
+
+  goHome(): void {
+    if (this.stage !== "main") return;
+    this.controlCenterFromGame = false;
+    if (this.suspendedForGame) this.exitGameSuspend();
+    this.closeAllOverlays();
+    this.activeTab = "games";
+    this.hubScrolled = false;
+    this.focusedRibbonId = this.runningGameId || this.focusedRibbonId || "sys-explore";
+    queueMicrotask(() => focusManager.focus("ribbon-tile-" + this.focusedRibbonId));
+  }
+
+  focusGameOnHome(gameId: string): void {
+    this.activeTab = "games";
+    this.hubScrolled = false;
+    this.focusedGameId = gameId;
+    this.focusedRibbonId = gameId;
+    this.closeAllOverlays();
+    queueMicrotask(() => {
+      focusManager.focus(`ribbon-tile-${gameId}`, { playSound: false });
+    });
+  }
+
+  // -------------------------------------------------------------------------
+  // Suspend / Resume on game:started & game:exited
+  // -------------------------------------------------------------------------
+
+  private returnToGame(): void {
+    this.enterGameSuspend();
+    if (!IS_MOCK)
+      void resume_game().catch((error) => {
+        this.exitGameSuspend();
+        this.openOverlay("control-center", {
+          dockId: "cc-dock-switcher",
+          focusId: "cc-card-game-primary",
+        });
+        this.reportCommandError("Could not resume game", error);
+      });
+  }
+
+  private enterGameSuspend(): void {
+    this.suspendedForGame = true;
+    this.stopClockTimer();
+    setInputSuspended(true);
+    setAudioSuspended(true);
+    if (typeof document !== "undefined") {
+      document.documentElement.classList.add("is-game-suspended");
+    }
+  }
+
+  private exitGameSuspend(keepAudioMuted = false): void {
+    this.suspendedForGame = false;
+    setInputSuspended(false);
+    if (!keepAudioMuted) {
+      setAudioSuspended(false);
+    }
+    if (typeof document !== "undefined") {
+      document.documentElement.classList.remove("is-game-suspended");
+    }
+    this.updateClock();
+    this.startClockTimer();
+    if (this.stage === "main" && !this.overlay) {
+      const targetId = `ribbon-tile-${this.focusedRibbonId || "sys-explore"}`;
+      void tick().then(() => {
+        if (!this.suspendedForGame && !this.overlay) focusManager.restoreOrFocusFirst("main", targetId, true);
+      });
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // Actions & Backend Calls (100% preserving Tauri Contract & Error Handling)
+  // -------------------------------------------------------------------------
+
+  async triggerLaunchGame(id: string): Promise<void> {
+    if (this.launchingGameId || this.closingGameId || this.drivePrompt || this.checkingDrive) return;
+    if (this.runningGameId === id) {
+      this.closeAllOverlays();
+      this.returnToGame();
+      return;
+    }
+    const game = this.games.find((g) => g.id === id);
+    if (!game) return;
+
+    // PS5 Switcher behavior: cleanly close the currently running game before launching another
+    if (this.runningGameId && this.runningGameId !== id) {
+      await this.triggerCloseGame({ silent: true });
+      for (let i = 0; i < 40 && this.runningGameId; i++) {
+        await new Promise((r) => setTimeout(r, 100));
+      }
+      if (this.runningGameId) return;
+    }
+
+    // Games on an external drive need it connected first.
+    this.checkingDrive = true;
+    const drive = await game_drive(id).catch((): GameDrive | null => null);
+    this.checkingDrive = false;
+    if (this.launchingGameId || this.drivePrompt) return;
+    if (drive && !drive.connected) {
+      this.openDrivePrompt(game.id, game.title, drive.label);
+      return;
+    }
+    this.launchDrive = drive ? { gameId: id, label: drive.label } : null;
+
+    this.keyboardLaunch = controllerState.lastInput === "desktop";
+    playLaunch();
+    this.launchingGameId = id;
+    this.waitingForGameWindow = false;
+    this.hubScrolled = false;
+    this.closeAllOverlays();
+
+    try {
+      await launch_game(id, this.keyboardLaunch);
+    } catch (err) {
+      this.launchingGameId = null;
+      this.waitingForGameWindow = false;
+      this.keyboardLaunch = false;
+      this.reportCommandError(`Could not launch ${game.title}`, err);
+    }
+  }
+
+  private openDrivePrompt(gameId: string, title: string, label: string): void {
+    playNotify();
+    this.closeAllOverlays();
+    this.drivePrompt = { gameId, title, label, connected: false };
+    const token = ++this.drivePromptToken;
+    void this.pollDrivePrompt(token);
+  }
+
+  /** Checks for the drive about once a second; once it is mounted, launches the game. */
+  private async pollDrivePrompt(token: number): Promise<void> {
+    const prompt = this.drivePrompt;
+    if (!prompt || token !== this.drivePromptToken) return;
+    const drive = await game_drive(prompt.gameId).catch((): GameDrive | null => null);
+    if (token !== this.drivePromptToken) return;
+    if (!drive?.connected) {
+      this.drivePromptTimer = setTimeout(() => void this.pollDrivePrompt(token), 1100);
+      return;
+    }
+    this.drivePrompt = { ...prompt, connected: true };
+    playSelect();
+    // Let the plug go in and the drive light up, then start the game.
+    this.drivePromptTimer = setTimeout(() => {
+      if (token !== this.drivePromptToken) return;
+      this.drivePrompt = null;
+      void this.triggerLaunchGame(prompt.gameId);
+    }, 2100);
+  }
+
+  cancelDrivePrompt(): void {
+    if (!this.drivePrompt) return;
+    this.drivePromptToken++;
+    clearTimeout(this.drivePromptTimer);
+    this.drivePrompt = null;
+    playBack();
+  }
+
+  async triggerCloseGame(opts?: { silent?: boolean }): Promise<void> {
+    const targetId = this.runningGameId ?? this.launchingGameId;
+    if (!targetId || this.closingGameId) return;
+    this.closingGameId = targetId;
+    if (!opts?.silent) {
+      playSelect();
+    }
+    try {
+      await close_game();
+    } catch (err) {
+      this.closingGameId = null;
+      this.reportCommandError("Could not close game", err);
+    }
+  }
+
+  endMockSessionIfApplicable(): void {
+    void this.triggerCloseGame();
+  }
+
+  triggerMockDriveDiscovery(): void {
+    if (!IS_MOCK) return;
+    simulate_mock_drive_scan();
+  }
+
+  async createGame(input: NewGameInput): Promise<Game> {
+    const created = await add_game(input);
+    this.games = [created, ...this.games.filter((g) => g.id !== created.id)];
+    this.focusedGameId = created.id;
+    this.focusedRibbonId = created.id;
+    return created;
+  }
+
+  async saveEditedGame(game: Game): Promise<Game> {
+    const updated = await update_game(game);
+    this.games = this.games.map((g) => (g.id === updated.id ? updated : g));
+    return updated;
+  }
+
+  async deleteGame(id: string): Promise<boolean> {
+    try {
+      await remove_game(id);
+      this.games = this.games.filter((g) => g.id !== id);
+      if (this.focusedGameId === id) {
+        this.focusedGameId = this.orderedGames[0]?.id ?? "";
+      }
+      if (this.focusedRibbonId === id) {
+        this.focusedRibbonId = this.orderedGames[0]?.id ?? "sys-explore";
+      }
+      return true;
+    } catch (error) {
+      this.reportCommandError("Could not remove the game", error);
+      return false;
+    }
+  }
+
+  async refreshGameArt(id: string): Promise<void> {
+    try {
+      const updated = await fetch_art(id);
+      this.games = this.games.map((g) => (g.id === id ? updated : g));
+      this.pushToast({
+        title: "Artwork updated",
+        subtitle: updated.title,
+        kind: "info",
+      });
+    } catch (error) {
+      this.reportCommandError("Could not fetch artwork", error);
+    }
+  }
+
+  async triggerMediaApp(app: MediaApp): Promise<void> {
+    playLaunch();
+    try {
+      await launch_media_app(app.id);
+      this.pushToast({
+        title: `Opening ${app.name}`,
+        kind: "launch",
+      });
+    } catch (error) {
+      this.reportCommandError(`Could not launch ${app.name}`, error);
+    }
+  }
+
+  async sendMediaControl(action: MediaControlAction): Promise<void> {
+    playSelect();
+    try {
+      await media_control(action);
+    } catch (error) {
+      this.reportCommandError("Could not control playback", error);
+    }
+  }
+
+  async updateSystemVolume(vol: number): Promise<void> {
+    const clamped = Math.max(0, Math.min(100, Math.round(vol)));
+    this.systemStatus = {
+      ...this.systemStatus,
+      volume: clamped,
+      muted: clamped === 0,
+    };
+    try {
+      await set_volume(clamped);
+    } catch (error) {
+      this.reportCommandError("Could not set volume", error);
+      this.systemStatus = await get_system_status().catch(() => this.systemStatus);
+    }
+  }
+
+  async updateSettings(patch: Partial<Settings>): Promise<boolean> {
+    const previous = this.settings;
+    const next: Settings = { ...previous, ...patch };
+    this.settings = next;
+    this.applySettingsSideEffects(next);
+    try {
+      await save_settings(next);
+      return true;
+    } catch (error) {
+      if (this.settings === next) {
+        this.settings = previous;
+        this.applySettingsSideEffects(previous);
+      }
+      this.reportCommandError("Could not save settings", error);
+      return false;
+    }
+  }
+
+  async executePowerAction(action: PowerAction): Promise<void> {
+    playSelect();
+    this.closeAllOverlays();
+    const labels: Record<PowerAction, string> = {
+      sleep: "Entering Rest Mode…",
+      restart: "Restarting PS5…",
+      shutdown: "Turning Off PS5…",
+      exitToDesktop: this.consoleSession ? "Signing out…" : "Returning to Desktop…",
+    };
+    try {
+      await power_action(action);
+      this.pushToast({ title: labels[action], kind: "info" });
+    } catch (error) {
+      this.reportCommandError("Could not complete the power action", error);
+    }
+  }
+
+  reportCommandError(title: string, error: unknown): void {
+    const subtitle = error instanceof Error ? error.message : String(error);
+    console.error(`[PlayDeck] ${title}`, error);
+    this.pushToast({ title, subtitle, kind: "info" });
+  }
+
+  // -------------------------------------------------------------------------
+  // Toasts
+  // -------------------------------------------------------------------------
+
+  toggleDoNotDisturb(): void {
+    this.doNotDisturb = !this.doNotDisturb;
+    saveLocalJson("playdeck.doNotDisturb", this.doNotDisturb);
+    if (this.doNotDisturb) {
+      for (const toast of this.toasts) this.dismissToast(toast.id);
+    }
+  }
+
+  pushToast(item: Omit<ToastItem, "id" | "createdAt">, durationMs?: number, record = true): void {
+    const id = `toast-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const toast: ToastItem = {
+      ...item,
+      id,
+      createdAt: Date.now(),
+    };
+    if (record) this.notificationHistory = [toast, ...this.notificationHistory].slice(0, 20);
+    if (this.doNotDisturb) return;
+    this.toasts = [toast, ...this.toasts].slice(0, 3);
+
+    if (!this.suspendedForGame) {
+      playNotify();
+    }
+
+    const ttl = durationMs ?? (item.kind === "game-found" ? 16000 : 4800);
+    const timer = setTimeout(() => {
+      this.dismissToast(id);
+    }, ttl);
+    this.toastTimers.set(id, timer);
+  }
+
+  dismissToast(id: string): void {
+    const timer = this.toastTimers.get(id);
+    if (timer) {
+      clearTimeout(timer);
+      this.toastTimers.delete(id);
+    }
+    this.toasts = this.toasts.filter((t) => t.id !== id);
+  }
+
+  async acceptFoundGameToast(toast: ToastItem): Promise<void> {
+    if (!toast.foundGame) return;
+    playSelect();
+    const fg = toast.foundGame;
+    try {
+      const created = await this.createGame({
+        title: fg.title,
+        source: "drive",
+        launchCmd: fg.suggestedCmd,
+        workingDir: fg.path,
+        useGamescope: false,
+        art: {},
+      });
+      this.dismissToast(toast.id);
+      this.notificationHistory = this.notificationHistory.filter(
+        (n) => n.id !== toast.id
+      );
+      this.pushToast({
+        title: `${created.title} added to Home`,
+        subtitle: "Ready to play",
+        kind: "info",
+      });
+    } catch (error) {
+      this.reportCommandError("Could not add the discovered game", error);
+    }
+  }
+
+  ignoreFoundGameToast(toast: ToastItem): void {
+    playBack();
+    this.dismissToast(toast.id);
+    this.notificationHistory = this.notificationHistory.filter(
+      (n) => n.id !== toast.id
+    );
+  }
+
+  // -------------------------------------------------------------------------
+  // Global Controller Button Router
+  // -------------------------------------------------------------------------
+
+  handleControllerButton(button: ControllerButton): void {
+    if (this.sessionLocked) return;
+    if (this.drivePrompt) {
+      if (button === "circle" || button === "ps") this.cancelDrivePrompt();
+      return;
+    }
+    if (button === "ps" && this.isControllerConnected && !this.suspendedForGame) {
+      this.revealControllerNotice();
+    }
+
+    if (this.stage === "boot") {
+      if (
+        button === "cross" ||
+        button === "circle" ||
+        button === "options" ||
+        button === "ps"
+      ) {
+        if (typeof window !== "undefined") {
+          const ev = new CustomEvent("playdeck:boot-advance", {
+            detail: button,
+            cancelable: true,
+          });
+          window.dispatchEvent(ev);
+          if (!ev.defaultPrevented) {
+            this.completeBoot();
+          }
+        } else {
+          this.completeBoot();
+        }
+      }
+      return;
+    }
+
+    if (this.stage === "profile" && button === "options") {
+      window.dispatchEvent(new Event("playdeck:profile-options"));
+      return;
+    }
+    if (this.stage === "main" && !this.suspendedForGame && (this.homeIntroPhase === "pre" || this.homeIntroPhase === "sweep")) return;
+
+    if (this.suspendedForGame) {
+      if (button === "ps") {
+        this.toggleControlCenter();
+      } else if (button === "circle" && IS_MOCK) {
+        this.endMockSessionIfApplicable();
+      }
+      return;
+    }
+
+    if (button === "ps" && this.stage === "main") {
+      this.toggleControlCenter();
+      return;
+    }
+
+    if (
+      button === "up" ||
+      button === "down" ||
+      button === "left" ||
+      button === "right"
+    ) {
+      focusManager.move(button);
+      return;
+    }
+
+    if (button === "cross") {
+      focusManager.selectCurrent();
+      return;
+    }
+
+    if (this.overlay === "control-center" && this.runningGameId && button === "options") {
+      if (focusManager.focusedId === "cc-card-game-close") {
+        void this.triggerCloseGame();
+      } else {
+        playSelect();
+        focusManager.focus("cc-card-game-close", { playSound: false });
+      }
+      return;
+    }
+
+    if (this.overlay === "search" && (button === "square" || button === "triangle")) {
+      window.dispatchEvent(
+        new CustomEvent<ControllerButton>("playdeck:osk-shortcut", {
+          detail: button,
+        })
+      );
+      return;
+    }
+
+    if (
+      this.stage === "main" &&
+      this.overlay === null &&
+      this.activeTab === "games" &&
+      this.activeRibbonItem.kind === "welcome" &&
+      button === "triangle"
+    ) {
+      playSelect();
+      this.cycleWelcomeWallpaper();
+      return;
+    }
+
+    if (this.actionableToast && this.stage === "main" && this.overlay === null) {
+      if (button === "square") {
+        this.acceptFoundGameToast(this.actionableToast);
+        return;
+      }
+      if (button === "triangle") {
+        this.ignoreFoundGameToast(this.actionableToast);
+        return;
+      }
+    }
+
+    if (button === "circle") {
+      const backEv = new CustomEvent("playdeck:back", { cancelable: true });
+      window.dispatchEvent(backEv);
+      if (backEv.defaultPrevented) {
+        return;
+      }
+      if (this.overlay !== null) {
+        const wasControlCenterWithGame =
+          this.overlay === "control-center" && this.controlCenterFromGame && Boolean(this.runningGameId);
+        this.closeOverlay();
+        if (wasControlCenterWithGame) {
+          this.returnToGame();
+        }
+        return;
+      }
+      if (this.stage === "main") {
+        if (this.hubScrolled) {
+          playBack();
+          this.hubScrolled = false;
+          focusManager.focus("home-play-btn", { playSound: false });
+          return;
+        }
+        const targetId =
+          this.activeTab === "games"
+            ? `ribbon-tile-${this.focusedRibbonId || "sys-explore"}`
+            : this.focusedMediaApp
+              ? `media-tile-${this.focusedMediaApp.id}`
+              : undefined;
+        if (targetId && focusManager.focusedId !== targetId) {
+          playBack();
+          focusManager.focus(targetId, { playSound: false });
+        }
+      }
+      return;
+    }
+
+    if (this.stage === "main" && this.overlay === null) {
+      if (button === "l1") {
+        this.setTab("games", true);
+        return;
+      }
+      if (button === "r1") {
+        this.setTab("media", true);
+        return;
+      }
+      if (
+        button === "options" &&
+        this.activeTab === "games" &&
+        this.activeRibbonItem.kind === "game"
+      ) {
+        playSelect();
+        this.openOverlay("game-menu");
+        return;
+      }
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // Clock helper ("8:06 PM")
+  // -------------------------------------------------------------------------
+
+  private updateClock(): void {
+    const now = new Date();
+    this.clockText = now.toLocaleTimeString("en-US", {
+      hour: "numeric",
+      minute: "2-digit",
+      hour12: true,
+    });
+  }
+
+  private startClockTimer(): void {
+    if (this.clockTimer) return;
+    this.clockTimer = setInterval(() => {
+      if (!this.suspendedForGame) {
+        this.updateClock();
+      }
+    }, 15000);
+  }
+
+  private stopClockTimer(): void {
+    if (this.clockTimer) {
+      clearInterval(this.clockTimer);
+      this.clockTimer = null;
+    }
+  }
+}
+
+export const deck = new PlayDeckStore();

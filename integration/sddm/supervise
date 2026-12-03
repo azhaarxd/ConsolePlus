@@ -1,0 +1,31 @@
+#!/bin/sh
+set -eu
+lock="$XDG_RUNTIME_DIR/hypr/$HYPRLAND_INSTANCE_SIGNATURE/hyprland.lock"
+IFS= read -r compositor < "$lock"
+case "$compositor" in
+    ''|*[!0-9]*) exit 1 ;;
+esac
+shell=
+stop_shell() {
+    if [ -n "$shell" ]; then
+        kill -TERM "$shell" 2>/dev/null || true
+        sleep 1
+        kill -KILL "$shell" 2>/dev/null || true
+        wait "$shell" 2>/dev/null || true
+    fi
+}
+trap 'stop_shell; exit 0' HUP INT TERM
+while kill -0 "$compositor" 2>/dev/null; do
+    /usr/bin/playdeck &
+    shell=$!
+    while kill -0 "$shell" 2>/dev/null && kill -0 "$compositor" 2>/dev/null; do
+        sleep 1
+    done
+    if ! kill -0 "$compositor" 2>/dev/null; then
+        stop_shell
+        exit 0
+    fi
+    wait "$shell" 2>/dev/null || true
+    shell=
+    sleep 1
+done
