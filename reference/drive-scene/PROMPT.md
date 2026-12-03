@@ -2,7 +2,7 @@
 
 ## Context
 
-Console+ (`/home/azhaar/PS5`) is a PS5-style fullscreen game launcher for Arch Linux + Hyprland, built with
+Console+ (`/home/azhaar/ConsolePlus`) is a PS5-style fullscreen game launcher for Arch Linux + Hyprland, built with
 Svelte 5 + TypeScript + Vite on a Tauri v2 (Rust) backend. Three.js r187 is a dependency.
 
 Some games are installed on an external USB hard disk. When one of them is launched, Console+ shows a 3D scene
