@@ -24,6 +24,7 @@
   import HeroBackdrop from "./lib/components/layout/HeroBackdrop.svelte";
   import TopBar from "./lib/components/layout/TopBar.svelte";
   import MediaView from "./lib/components/media/MediaView.svelte";
+  import AppsView from "./lib/components/apps/AppsView.svelte";
   import ControlCenter from "./lib/components/overlays/ControlCenter.svelte";
   import GameLibraryModal from "./lib/components/overlays/GameLibraryModal.svelte";
   import PSStoreModal from "./lib/components/overlays/PSStoreModal.svelte";
@@ -226,6 +227,8 @@
                 </div>
                 <ActivityCards />
               </main>
+            {:else if deck.activeTab === "apps"}
+              <AppsView />
             {:else}
               <MediaView />
             {/if}

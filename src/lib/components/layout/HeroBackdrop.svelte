@@ -28,6 +28,7 @@
   const ribbonItem = $derived(deck.activeRibbonItem);
 
   const targetHero = $derived.by(() => {
+    if (deck.activeTab === "apps") return "";
     if (deck.activeTab === "media") {
       return deck.focusedMediaApp?.icon ?? "";
     }
@@ -53,6 +54,9 @@
   };
 
   const atmosphericBg = $derived.by(() => {
+    if (deck.activeTab === "apps") {
+      return "radial-gradient(ellipse 80% 62% at 72% 24%, rgba(54, 66, 92, 0.42) 0%, rgba(20, 24, 34, 0.5) 50%, #0a0c11 88%)";
+    }
     if (deck.activeTab === "games") {
       if (ribbonItem.kind === "store") {
         return "radial-gradient(ellipse 86% 68% at 76% 26%, rgba(0, 112, 209, 0.68) 0%, rgba(0, 55, 145, 0.46) 44%, #080b14 88%)";

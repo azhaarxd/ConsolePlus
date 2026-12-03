@@ -65,6 +65,7 @@ struct AppState {
     pair_reply: devices::PairReply,
     volume_write: Mutex<()>,
     last_import: Mutex<Option<Instant>>,
+    app_icons: desktop::AppIcons,
 }
 
 #[derive(Default)]
@@ -133,6 +134,7 @@ impl AppState {
             pair_reply: Default::default(),
             volume_write: Mutex::default(),
             last_import: Mutex::default(),
+            app_icons: desktop::AppIcons::default(),
         })
     }
 
@@ -896,6 +898,10 @@ pub fn run() {
         std::process::exit(1);
     });
     tauri::Builder::default()
+        .register_uri_scheme_protocol("consoleplus-icon", |context, request| {
+            let state = context.app_handle().state::<AppState>();
+            desktop::icon_response(&state.app_icons, request.uri().path())
+        })
         .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
             let app = app.clone();
             tauri::async_runtime::spawn(async move {

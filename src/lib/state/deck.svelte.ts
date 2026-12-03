@@ -4,6 +4,9 @@
 
 import {
   IS_MOCK,
+  desktop_apps,
+  launch_desktop_app,
+  type DesktopApp,
   activate_mock_home_events,
   add_game,
   close_game,
@@ -68,7 +71,9 @@ import type {
 } from "../types";
 
 export type ScreenStage = "boot" | "profile" | "main";
-export type MainTab = "games" | "media";
+export type MainTab = "games" | "media" | "apps";
+/** Left to right, as the top bar shows them; L1 and R1 step through this order. */
+export const MAIN_TABS: readonly MainTab[] = ["games", "media", "apps"];
 export type OverlayKind =
   | "control-center"
   | "search"
@@ -344,6 +349,11 @@ class ConsolePlusStore {
   focusedMediaId = $state<string>("spotify");
 
   mediaApps = $state<MediaApp[]>([]);
+  desktopApps = $state<DesktopApp[]>([]);
+  desktopAppsLoaded = $state(false);
+  focusedAppId = $state<string>("");
+  appPins = $state<string[]>(loadLocalJson<string[]>("consoleplus.appPins", []));
+  appRecent = $state<string[]>(loadLocalJson<string[]>("consoleplus.appRecent", []));
   nowPlaying = $state<NowPlaying>(null);
 
   systemStatus = $state<SystemStatus>({
@@ -918,7 +928,7 @@ class ConsolePlusStore {
 
   setTab(tab: MainTab, fromShoulder = false): void {
     if (this.activeTab === tab) return;
-    const dir: -1 | 1 = tab === "media" ? 1 : -1;
+    const dir: -1 | 1 = MAIN_TABS.indexOf(tab) > MAIN_TABS.indexOf(this.activeTab) ? 1 : -1;
     this.tabSlideDir = dir;
     this.tabAnimTick += 1;
     this.hubScrolled = false;
@@ -932,6 +942,8 @@ class ConsolePlusStore {
         if (tab === "games") {
           const targetId = `ribbon-tile-${this.focusedRibbonId || "sys-explore"}`;
           focusManager.focusZone("home-tiles", targetId, false);
+        } else if (tab === "apps") {
+          focusManager.focusZone("apps", this.focusedAppId ? `app-tile-${this.focusedAppId}` : "top-tab-apps", false);
         } else {
           const targetId = this.focusedMediaApp
             ? `media-tile-${this.focusedMediaApp.id}`
@@ -939,6 +951,34 @@ class ConsolePlusStore {
           focusManager.focusZone("media-tiles", targetId, false);
         }
       });
+    }
+  }
+
+  async loadDesktopApps(): Promise<void> {
+    try {
+      this.desktopApps = await desktop_apps();
+    } catch (error) {
+      this.pushToast({ kind: "info", title: "Apps couldn't load", subtitle: String(error) });
+    } finally {
+      this.desktopAppsLoaded = true;
+    }
+  }
+
+  toggleAppPin(id: string): void {
+    const pinned = this.appPins.includes(id);
+    this.appPins = pinned ? this.appPins.filter((pin) => pin !== id) : [id, ...this.appPins];
+    saveLocalJson("consoleplus.appPins", this.appPins);
+    const app = this.desktopApps.find((entry) => entry.id === id);
+    this.pushToast({ kind: "info", title: pinned ? "Unpinned from Apps" : "Pinned to Apps", subtitle: app?.name ?? id }, undefined, false);
+  }
+
+  async openDesktopApp(app: DesktopApp): Promise<void> {
+    this.appRecent = [app.id, ...this.appRecent.filter((id) => id !== app.id)].slice(0, 8);
+    saveLocalJson("consoleplus.appRecent", this.appRecent);
+    try {
+      await launch_desktop_app(app.id);
+    } catch (error) {
+      this.pushToast({ kind: "info", title: `${app.name} couldn't open`, subtitle: String(error) });
     }
   }
 
@@ -1567,12 +1607,15 @@ class ConsolePlusStore {
     }
 
     if (this.stage === "main" && this.overlay === null) {
-      if (button === "l1") {
-        this.setTab("games", true);
+      if (button === "l1" || button === "r1") {
+        const index = MAIN_TABS.indexOf(this.activeTab) + (button === "r1" ? 1 : -1);
+        const tab = MAIN_TABS[Math.min(MAIN_TABS.length - 1, Math.max(0, index))];
+        if (tab !== this.activeTab) this.setTab(tab, true);
         return;
       }
-      if (button === "r1") {
-        this.setTab("media", true);
+      if (button === "options" && this.activeTab === "apps" && this.focusedAppId) {
+        playSelect();
+        this.toggleAppPin(this.focusedAppId);
         return;
       }
       if (

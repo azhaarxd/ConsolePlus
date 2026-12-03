@@ -632,7 +632,27 @@ export async function confirm_bluetooth(allow: boolean): Promise<void> {
   mockPair = undefined;
 }
 
-export interface DesktopApp { id: string; name: string }
+export type AppGroup = "internet" | "media" | "games" | "creative" | "productivity" | "utilities";
+export interface DesktopApp {
+  id: string; name: string; description: string | null; keywords: string[];
+  group: AppGroup; icon: string | null; wmClass: string | null;
+}
+const mockApp = (id: string, name: string, group: AppGroup, icon: string | null, description: string | null = null): DesktopApp =>
+  ({ id, name, group, icon, description, keywords: [], wmClass: null });
+const MOCK_DESKTOP_APPS: DesktopApp[] = [
+  mockApp("org.mozilla.firefox.desktop", "Firefox", "internet", null, "Browse the web"),
+  mockApp("discord.desktop", "Discord", "internet", null, "Voice and text chat"),
+  mockApp("org.videolan.VLC.desktop", "VLC media player", "media", "/mock-art/media-jellyfin.svg", "Play videos and music"),
+  mockApp("spotify.desktop", "Spotify", "media", "/mock-art/media-spotify.svg", "Music for everyone"),
+  mockApp("net.lutris.Lutris.desktop", "Lutris", "games", null, "Video game preservation platform"),
+  mockApp("org.DolphinEmu.dolphin-emu.desktop", "Dolphin Emulator", "games", null, "GameCube and Wii emulator"),
+  mockApp("org.kde.krita.desktop", "Krita", "creative", null, "Digital painting"),
+  mockApp("libreoffice-writer.desktop", "LibreOffice Writer", "productivity", null, "Create and edit documents"),
+  mockApp("code.desktop", "Visual Studio Code", "productivity", null, "Code editing"),
+  mockApp("thunar.desktop", "Files", "utilities", null, "Browse the file system"),
+  mockApp("org.gnome.Calculator.desktop", "Calculator", "utilities", null, "Perform calculations"),
+  mockApp("pavucontrol.desktop", "Volume Control", "utilities", null, "Adjust volume levels"),
+];
 export interface DesktopWindow { address: string; title: string; class: string; xwayland: boolean }
 export interface Display {
   name: string; description: string; width: number; height: number; refreshRate: number;
@@ -640,7 +660,7 @@ export interface Display {
 }
 export interface DisplayChange { name: string; mode: string; x: number; y: number; scale: number }
 export const desktop_apps = (): Promise<DesktopApp[]> => IS_MOCK
-  ? Promise.resolve([{ id: "preview.desktop", name: "Files" }]) : invoke("desktop_apps");
+  ? Promise.resolve(structuredClone(MOCK_DESKTOP_APPS)) : invoke("desktop_apps");
 export const desktop_windows = (): Promise<DesktopWindow[]> => IS_MOCK
   ? Promise.resolve([{ address: "0x1", title: "Home folder", class: "Files", xwayland: false }]) : invoke("desktop_windows");
 export const launch_desktop_app = (id: string): Promise<void> => IS_MOCK
