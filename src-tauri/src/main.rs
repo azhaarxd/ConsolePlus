@@ -3,11 +3,12 @@ fn main() {
     if std::env::var_os("WAYLAND_DISPLAY").is_some() && std::env::var_os("GDK_BACKEND").is_none() {
         std::env::set_var("GDK_BACKEND", "wayland,x11");
     }
-    if std::env::var("PLAYDECK_WEBKIT_DMABUF").as_deref() == Ok("0")
+    let dmabuf = std::env::var("CONSOLEPLUS_WEBKIT_DMABUF").or_else(|_| std::env::var("PLAYDECK_WEBKIT_DMABUF"));
+    if dmabuf.as_deref() == Ok("0")
         && std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_none()
     {
         std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
     }
 
-    playdeck_lib::run();
+    consoleplus_lib::run();
 }

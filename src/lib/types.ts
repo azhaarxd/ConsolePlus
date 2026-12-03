@@ -84,7 +84,7 @@ export type ControllerLink = "idle" | "searching" | "connecting" | "connected" |
 
 export type TrackedGame = { id: string; mapped: boolean; waiting: boolean };
 
-export type PlayDeckEventMap = {
+export type ConsolePlusEventMap = {
   "controller:link": ControllerLink;
   "game:overlay": boolean;
   "game:home": boolean;

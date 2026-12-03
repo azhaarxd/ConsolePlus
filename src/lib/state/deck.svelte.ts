@@ -1,4 +1,4 @@
-// Central Svelte 5 state store for PlayDeck.
+// Central Svelte 5 state store for Console+.
 // Coordinates 1:1 PS5 choreography, focus scopes, Welcome Hub, PS Store, Game Library,
 // Trophy cabinet, Keep-in-Home pins, games, media, system status, toasts, and suspend lifecycle.
 
@@ -61,7 +61,7 @@ import type {
   MediaControlAction,
   NewGameInput,
   NowPlaying,
-  PlayDeckEventMap,
+  ConsolePlusEventMap,
   PowerAction,
   Settings,
   SystemStatus,
@@ -173,7 +173,7 @@ function loadLocalJson<T>(key: string, fallback: T): T {
   }
 }
 
-const savedProfileAvatars = loadLocalJson<Record<string, string>>("playdeck.profile-avatars", {});
+const savedProfileAvatars = loadLocalJson<Record<string, string>>("consoleplus.profile-avatars", {});
 if (typeof savedProfileAvatars === "object" && savedProfileAvatars !== null) {
   for (const profile of PROFILES) {
     const avatarUrl = savedProfileAvatars[profile.id];
@@ -297,7 +297,7 @@ export function buildGameTrophies(game: Game): GameTrophySummary {
   };
 }
 
-class PlayDeckStore {
+class ConsolePlusStore {
   stage = $state<ScreenStage>("boot");
   activeTab = $state<MainTab>("games");
   overlayStack = $state<NonNullable<OverlayKind>[]>([]);
@@ -307,13 +307,13 @@ class PlayDeckStore {
 
   // PS5 Persistent UI State
   onlineStatus = $state<OnlinePresence>(
-    loadLocalJson<OnlinePresence>("playdeck.ps5.online", "online")
+    loadLocalJson<OnlinePresence>("consoleplus.online", "online")
   );
   micMuted = $state<boolean | null>(null);
-  pinnedGameIds = $state<string[]>(loadLocalJson<string[]>("playdeck.ps5.pinned", []));
-  showWelcomeOnHome = $state(loadLocalJson("playdeck.ps5.welcomeOnHome", false));
+  pinnedGameIds = $state<string[]>(loadLocalJson<string[]>("consoleplus.pinned", []));
+  showWelcomeOnHome = $state(loadLocalJson("consoleplus.welcomeOnHome", false));
   welcomeWallpaper = $state<WelcomeWallpaper>(
-    loadLocalJson<WelcomeWallpaper>("playdeck.ps5.wallpaper", "cobalt")
+    loadLocalJson<WelcomeWallpaper>("consoleplus.wallpaper", "cobalt")
   );
   controlCenterInitialDock = $state<string>("cc-dock-home");
   trophiesTargetGameId = $state<string | null>(null);
@@ -388,7 +388,7 @@ class PlayDeckStore {
   // Notifications & Toasts
   toasts = $state<ToastItem[]>([]);
   desktopNotifications = $state<DesktopNotification[]>([]);
-  doNotDisturb = $state(loadLocalJson("playdeck.doNotDisturb", false));
+  doNotDisturb = $state(loadLocalJson("consoleplus.doNotDisturb", false));
   notificationHistory = $state<ToastItem[]>([]);
 
   // Settings deep-link
@@ -496,7 +496,7 @@ class PlayDeckStore {
     return Math.round((mins / 60) * 10) / 10;
   });
 
-  private attachRecoveredGame({ id, mapped, waiting }: PlayDeckEventMap["game:recovered"]) {
+  private attachRecoveredGame({ id, mapped, waiting }: ConsolePlusEventMap["game:recovered"]) {
     if (this.runningGameId) return;
     this.stage = "main";
     this.homeIntroPhase = "ready";
@@ -690,7 +690,7 @@ class PlayDeckStore {
     }
     for (const result of [games, media, status, settings, consoleSession]) {
       if (result.status === "rejected") {
-        this.reportCommandError("Could not load PlayDeck data", result.reason);
+        this.reportCommandError("Could not load Console+ data", result.reason);
       }
     }
 
@@ -722,7 +722,7 @@ class PlayDeckStore {
 
   setOnlineStatus(status: OnlinePresence): void {
     this.onlineStatus = status;
-    saveLocalJson("playdeck.ps5.online", status);
+    saveLocalJson("consoleplus.online", status);
   }
 
   async refreshMicrophone(): Promise<void> {
@@ -746,7 +746,7 @@ class PlayDeckStore {
     this.pinnedGameIds = exists
       ? this.pinnedGameIds.filter((x) => x !== id)
       : [id, ...this.pinnedGameIds];
-    saveLocalJson("playdeck.ps5.pinned", this.pinnedGameIds);
+    saveLocalJson("consoleplus.pinned", this.pinnedGameIds);
     const g = this.games.find((item) => item.id === id);
     if (g) {
       this.pushToast({
@@ -763,7 +763,7 @@ class PlayDeckStore {
 
   setWelcomeOnHome(show: boolean): void {
     this.showWelcomeOnHome = show;
-    saveLocalJson("playdeck.ps5.welcomeOnHome", show);
+    saveLocalJson("consoleplus.welcomeOnHome", show);
     if (!show && this.focusedRibbonId === "sys-welcome") {
       this.focusedRibbonId = "sys-explore";
       focusManager.rememberZoneFocus("main", "home-tiles", "ribbon-tile-sys-explore");
@@ -779,12 +779,12 @@ class PlayDeckStore {
     const order: WelcomeWallpaper[] = ["cobalt", "golden", "nebula", "shapes", "obsidian"];
     const next = order[(order.indexOf(this.welcomeWallpaper) + 1) % order.length];
     this.welcomeWallpaper = next;
-    saveLocalJson("playdeck.ps5.wallpaper", next);
+    saveLocalJson("consoleplus.wallpaper", next);
   }
 
   setWelcomeWallpaper(wp: WelcomeWallpaper): void {
     this.welcomeWallpaper = wp;
-    saveLocalJson("playdeck.ps5.wallpaper", wp);
+    saveLocalJson("consoleplus.wallpaper", wp);
   }
 
   private clearIntroTimers(): void {
@@ -873,7 +873,7 @@ class PlayDeckStore {
   updateProfileAvatar(avatarUrl: string | null): void {
     const profile = PROFILES.find((item) => item.id === this.activeProfile.id);
     if (!profile) throw new Error("The active profile could not be found.");
-    const saved = loadLocalJson<Record<string, string>>("playdeck.profile-avatars", {});
+    const saved = loadLocalJson<Record<string, string>>("consoleplus.profile-avatars", {});
     const avatars = typeof saved === "object" && saved !== null && !Array.isArray(saved) ? saved : {};
     if (avatarUrl) avatars[profile.id] = avatarUrl;
     else delete avatars[profile.id];
@@ -881,7 +881,7 @@ class PlayDeckStore {
       throw new Error("Local storage is unavailable.");
     }
     try {
-      localStorage.setItem("playdeck.profile-avatars", JSON.stringify(avatars));
+      localStorage.setItem("consoleplus.profile-avatars", JSON.stringify(avatars));
     } catch (error) {
       throw new Error(`Could not save the profile photo: ${error instanceof Error ? error.message : String(error)}`);
     }
@@ -1307,8 +1307,8 @@ class PlayDeckStore {
     this.closeAllOverlays();
     const labels: Record<PowerAction, string> = {
       sleep: "Entering Rest Mode…",
-      restart: "Restarting PS5…",
-      shutdown: "Turning Off PS5…",
+      restart: "Restarting Console+…",
+      shutdown: "Turning Off Console+…",
       exitToDesktop: this.consoleSession ? "Signing out…" : "Returning to Desktop…",
     };
     try {
@@ -1321,7 +1321,7 @@ class PlayDeckStore {
 
   reportCommandError(title: string, error: unknown): void {
     const subtitle = error instanceof Error ? error.message : String(error);
-    console.error(`[PlayDeck] ${title}`, error);
+    console.error(`[Console+] ${title}`, error);
     this.pushToast({ title, subtitle, kind: "info" });
   }
 
@@ -1331,7 +1331,7 @@ class PlayDeckStore {
 
   toggleDoNotDisturb(): void {
     this.doNotDisturb = !this.doNotDisturb;
-    saveLocalJson("playdeck.doNotDisturb", this.doNotDisturb);
+    saveLocalJson("consoleplus.doNotDisturb", this.doNotDisturb);
     if (this.doNotDisturb) {
       for (const toast of this.toasts) this.dismissToast(toast.id);
     }
@@ -1425,7 +1425,7 @@ class PlayDeckStore {
         button === "ps"
       ) {
         if (typeof window !== "undefined") {
-          const ev = new CustomEvent("playdeck:boot-advance", {
+          const ev = new CustomEvent("consoleplus:boot-advance", {
             detail: button,
             cancelable: true,
           });
@@ -1441,7 +1441,7 @@ class PlayDeckStore {
     }
 
     if (this.stage === "profile" && button === "options") {
-      window.dispatchEvent(new Event("playdeck:profile-options"));
+      window.dispatchEvent(new Event("consoleplus:profile-options"));
       return;
     }
     if (this.stage === "main" && !this.suspendedForGame && (this.homeIntroPhase === "pre" || this.homeIntroPhase === "sweep")) return;
@@ -1487,7 +1487,7 @@ class PlayDeckStore {
 
     if (this.overlay === "search" && (button === "square" || button === "triangle")) {
       window.dispatchEvent(
-        new CustomEvent<ControllerButton>("playdeck:osk-shortcut", {
+        new CustomEvent<ControllerButton>("consoleplus:osk-shortcut", {
           detail: button,
         })
       );
@@ -1518,7 +1518,7 @@ class PlayDeckStore {
     }
 
     if (button === "circle") {
-      const backEv = new CustomEvent("playdeck:back", { cancelable: true });
+      const backEv = new CustomEvent("consoleplus:back", { cancelable: true });
       window.dispatchEvent(backEv);
       if (backEv.defaultPrevented) {
         return;
@@ -1604,4 +1604,4 @@ class PlayDeckStore {
   }
 }
 
-export const deck = new PlayDeckStore();
+export const deck = new ConsolePlusStore();

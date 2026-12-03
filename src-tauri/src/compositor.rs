@@ -125,7 +125,7 @@ pub(crate) async fn query_game_fullscreen_mode(state: &AppState) -> i32 {
         .unwrap_or(0)
 }
 
-async fn find_playdeck_client() -> Result<Option<(HyprClient, Vec<HyprClient>)>> {
+async fn find_consoleplus_client() -> Result<Option<(HyprClient, Vec<HyprClient>)>> {
     for _ in 0..6 {
         let raw = system::output("hyprctl", &["-j", "clients"]).await?;
         let clients: Vec<HyprClient> = serde_json::from_slice(&raw.stdout)?;
@@ -143,10 +143,10 @@ async fn find_playdeck_client() -> Result<Option<(HyprClient, Vec<HyprClient>)>>
 }
 
 pub(crate) async fn present_hyprland_overlay(state: &AppState, prior_game_fs: i32) -> Result<()> {
-    let Some((me, others)) = find_playdeck_client().await? else {
+    let Some((me, others)) = find_consoleplus_client().await? else {
         return Err(DeckError::new(
             "window",
-            "The PlayDeck overlay did not map.",
+            "The Console+ overlay did not map.",
         ));
     };
     let selector = format!("address:{}", me.address);
@@ -231,7 +231,7 @@ pub(crate) async fn present_hyprland_overlay(state: &AppState, prior_game_fs: i3
 }
 
 pub(crate) async fn unpin_shell() -> Result<()> {
-    if let Some((me, _)) = find_playdeck_client().await? {
+    if let Some((me, _)) = find_consoleplus_client().await? {
         if me.pinned {
             let selector = format!("address:{}", me.address);
             let lua =
@@ -292,7 +292,7 @@ pub(crate) async fn resume_game_window(state: &AppState, address: &str) -> Resul
 }
 
 pub(crate) async fn focus_hyprland() -> Result<()> {
-    if let Some((client, _)) = find_playdeck_client().await? {
+    if let Some((client, _)) = find_consoleplus_client().await? {
         focus_client(&client.address).await?;
     }
     Ok(())

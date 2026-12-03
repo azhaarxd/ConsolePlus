@@ -34,7 +34,7 @@
 
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
-import { PS_LOGO, PS_LOGO_HEIGHT, PS_LOGO_WIDTH } from "./psLogo";
+import { drawBrandMark } from "./brandMark";
 
 export type DriveSceneMode = "connect" | "running";
 
@@ -693,7 +693,7 @@ function drawKeyboardWellGlow(
   }
 }
 
-/** Laptop 16:10 screen: deep PlayStation navy glow, flowing light ribbons, white PS_LOGO. */
+/** Laptop 16:10 screen: the Console+ startup look — navy glow, flowing light ribbons, white mark. */
 function drawScreen(ctx: CanvasRenderingContext2D, w: number, h: number) {
   const bg = ctx.createRadialGradient(w * 0.5, h * 0.6, 12, w * 0.5, h * 0.54, w * 0.72);
   bg.addColorStop(0, "#144296");
@@ -703,7 +703,7 @@ function drawScreen(ctx: CanvasRenderingContext2D, w: number, h: number) {
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, w, h);
 
-  // Subtle golden-blue PS5 home horizon aura.
+  // Subtle blue horizon aura under the ribbons.
   const aura = ctx.createRadialGradient(w * 0.5, h * 0.74, 4, w * 0.5, h * 0.74, w * 0.46);
   aura.addColorStop(0, "rgba(96, 165, 255, 0.24)");
   aura.addColorStop(1, "rgba(10, 30, 80, 0)");
@@ -724,15 +724,11 @@ function drawScreen(ctx: CanvasRenderingContext2D, w: number, h: number) {
     ctx.stroke();
   }
 
-  const logoW = w * 0.145;
-  const scale = logoW / PS_LOGO_WIDTH;
   ctx.save();
-  ctx.translate(w / 2 - logoW / 2, h * 0.43 - (PS_LOGO_HEIGHT * scale) / 2);
-  ctx.scale(scale, scale);
   ctx.shadowColor = "rgba(120, 185, 255, 0.88)";
   ctx.shadowBlur = 28;
-  ctx.fillStyle = "#ffffff";
-  ctx.fill(new Path2D(PS_LOGO));
+  ctx.strokeStyle = "#ffffff";
+  drawBrandMark(ctx, w / 2, h * 0.43, w * 0.13);
   ctx.restore();
 }
 

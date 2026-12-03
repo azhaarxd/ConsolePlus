@@ -53,17 +53,17 @@
       if (deck.stage === "profile") focusManager.focus("profile-" + (selected?.id ?? "add-user"));
     });
     const options = () => { if (selected && !powerFocused) openMenu("options"); };
-    window.addEventListener("playdeck:back", back);
-    window.addEventListener("playdeck:profile-options", options);
+    window.addEventListener("consoleplus:back", back);
+    window.addEventListener("consoleplus:profile-options", options);
     return () => {
-      window.removeEventListener("playdeck:back", back);
-      window.removeEventListener("playdeck:profile-options", options);
+      window.removeEventListener("consoleplus:back", back);
+      window.removeEventListener("consoleplus:profile-options", options);
     };
   });
 </script>
 
 <section class="login" class:committing={Boolean(committed)} aria-label="Select a local profile">
-  <header><h1>Choose a PlayDeck profile</h1><p>Profiles are local to PlayDeck.</p></header>
+  <header><h1>Choose a Console+ profile</h1><p>Profiles are local to Console+.</p></header>
   <time>{deck.clockText}</time>
 
   <div class="track" style="--offset: {-slot * 352}px">

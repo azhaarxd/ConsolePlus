@@ -67,7 +67,7 @@
     const hue = hashHue(
       deck.activeTab === "media"
         ? (deck.focusedMediaApp?.name ?? "Media")
-        : (deck.focusedGame?.title ?? "PlayDeck")
+        : (deck.focusedGame?.title ?? "Console+")
     );
     return `radial-gradient(ellipse at 74% 40%, hsla(${hue}, 62%, 22%, 0.66) 0%, hsla(${(hue + 34) % 360}, 48%, 9%, 0.48) 50%, #0b0d12 86%)`;
   });

@@ -1,4 +1,4 @@
 #!/bin/sh
 set -eu
-export XDG_CURRENT_DESKTOP=PlayDeck:Hyprland
-exec /usr/bin/start-hyprland -- --config /usr/share/playdeck/session.lua
+export XDG_CURRENT_DESKTOP=ConsolePlus:Hyprland
+exec /usr/bin/start-hyprland -- --config /usr/share/consoleplus/session.lua

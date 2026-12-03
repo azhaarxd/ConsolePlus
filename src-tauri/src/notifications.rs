@@ -38,7 +38,7 @@ impl Service {
 
     #[zbus(out_args("name", "vendor", "version", "spec_version"))]
     fn get_server_information(&self) -> (&'static str, &'static str, &'static str, &'static str) {
-        ("PlayDeck", "PlayDeck", env!("CARGO_PKG_VERSION"), "1.2")
+        ("Console+", "Console+", env!("CARGO_PKG_VERSION"), "1.2")
     }
 
     #[allow(clippy::too_many_arguments)]

@@ -8,6 +8,7 @@ mod launch;
 mod lutris;
 mod model;
 mod notifications;
+mod paths;
 mod reconnect;
 mod storage;
 mod store;
@@ -81,15 +82,29 @@ impl AppState {
         let data_home = xdg("XDG_DATA_HOME").unwrap_or_else(|| home.join(".local/share"));
         let config_home = xdg("XDG_CONFIG_HOME").unwrap_or_else(|| home.join(".config"));
         let cache_home = xdg("XDG_CACHE_HOME").unwrap_or_else(|| home.join(".cache"));
+        let bases = [data_home.as_path(), config_home.as_path(), cache_home.as_path()];
+        if paths::legacy_data_present(&bases) {
+            if paths::legacy_process_running() {
+                return Err(DeckError::new(
+                    "legacyRunning",
+                    "PlayDeck is still running. Close it (pkill -x playdeck) so Console+ can move its data, then start Console+ again.",
+                ));
+            }
+            for moved in paths::migrate(&data_home, &bases)
+                .map_err(|error| DeckError::new("legacyMigration", error.to_string()))?
+            {
+                eprintln!("Console+: moved {moved}");
+            }
+        }
         Ok(Self {
-            store: Store::new(data_home.join("playdeck/playdeck.sqlite3")),
+            store: Store::new(data_home.join("consoleplus/consoleplus.sqlite3")),
             store_service: store::StoreService::new(
-                cache_home.join("playdeck/store"),
-                data_home.join("playdeck/wishlist.json"),
+                cache_home.join("consoleplus/store"),
+                data_home.join("consoleplus/wishlist.json"),
             )?,
             artwork: Artwork::new(
-                cache_home.join("playdeck/art"),
-                cache_home.join("playdeck/media"),
+                cache_home.join("consoleplus/art"),
+                cache_home.join("consoleplus/media"),
             )?,
             buses: system::Buses::new(),
             data_home,
@@ -203,7 +218,7 @@ pub(crate) fn home() -> Result<PathBuf> {
 
 pub(crate) fn emit<T: Serialize + Clone>(app: &AppHandle, event: &str, payload: T) {
     if let Err(error) = app.emit(event, payload) {
-        eprintln!("PlayDeck: sending {event}: {error}");
+        eprintln!("Console+: sending {event}: {error}");
     }
 }
 
@@ -226,7 +241,7 @@ async fn get_games(state: State<'_, AppState>) -> Result<Vec<Game>> {
                         .await?
                 }
                 Ok(_) => (),
-                Err(error) => eprintln!("PlayDeck: importing Lutris: {error}"),
+                Err(error) => eprintln!("Console+: importing Lutris: {error}"),
             }
             *last_import = Some(Instant::now());
         }
@@ -432,7 +447,9 @@ async fn media_control(state: State<'_, AppState>, action: MediaAction) -> Resul
 
 #[tauri::command]
 fn is_console_session() -> bool {
-    std::env::var("PLAYDECK_LOGIN_MODE").is_ok_and(|mode| mode == "console")
+    ["CONSOLEPLUS_LOGIN_MODE", "PLAYDECK_LOGIN_MODE"]
+        .iter()
+        .any(|name| std::env::var(name).is_ok_and(|mode| mode == "console"))
 }
 
 #[tauri::command]
@@ -598,7 +615,7 @@ fn ensure_unlocked(state: &AppState) -> Result<()> {
     if state.ready.lock().unwrap().locked {
         return Err(DeckError::new(
             "locked",
-            "Unlock the Linux session to use PlayDeck.",
+            "Unlock the Linux session to use Console+.",
         ));
     }
     Ok(())
@@ -643,7 +660,7 @@ async fn watch_session_lock(app: AppHandle) {
     }
     let state = app.state::<AppState>();
     if let Err(error) = watch(&app, &state).await {
-        eprintln!("PlayDeck: session lock status: {error}");
+        eprintln!("Console+: session lock status: {error}");
     }
 }
 
@@ -730,7 +747,7 @@ pub(crate) fn wake_from_controller(app: &AppHandle) {
             } else if !state.shell_has_focus() {
                 let _ = resolve_active_game_window(&state, Some(&session.unit)).await;
                 if let Err(error) = show_game_overlay(&app, &state).await {
-                    eprintln!("PlayDeck: opening in-game overlay from PS button: {error}");
+                    eprintln!("Console+: opening in-game overlay from PS button: {error}");
                 }
             }
             return;
@@ -744,7 +761,7 @@ pub(crate) fn wake_from_controller(app: &AppHandle) {
             .await
             .unwrap_or_default();
         if let Err(error) = show_window(&app, &state, settings.start_fullscreen).await {
-            eprintln!("PlayDeck: waking from PS button: {error}");
+            eprintln!("Console+: waking from PS button: {error}");
         }
     });
 }
@@ -761,7 +778,7 @@ pub(crate) fn go_home_from_controller(app: &AppHandle) {
             if !state.is_window_visible() {
                 let _ = resolve_active_game_window(&state, Some(&session.unit)).await;
                 if let Err(error) = show_game_overlay(&app, &state).await {
-                    eprintln!("PlayDeck: opening Home over game from PS button: {error}");
+                    eprintln!("Console+: opening Home over game from PS button: {error}");
                     return;
                 }
             }
@@ -774,7 +791,7 @@ fn setup_tray(app: &tauri::App) -> tauri::Result<()> {
     let show_item = MenuItem::with_id(
         app,
         "tray_toggle",
-        "Show / Hide PlayDeck",
+        "Show / Hide Console+",
         true,
         None::<&str>,
     )?;
@@ -787,15 +804,15 @@ fn setup_tray(app: &tauri::App) -> tauri::Result<()> {
         None::<&str>,
     )?;
     let sep = PredefinedMenuItem::separator(app)?;
-    let quit_item = MenuItem::with_id(app, "tray_quit", "Close PlayDeck", true, None::<&str>)?;
+    let quit_item = MenuItem::with_id(app, "tray_quit", "Close Console+", true, None::<&str>)?;
     let menu = Menu::with_items(
         app,
         &[&show_item, &hide_item, &kill_game_item, &sep, &quit_item],
     )?;
 
-    let mut builder = TrayIconBuilder::with_id("playdeck-ps")
+    let mut builder = TrayIconBuilder::with_id("consoleplus-ps")
         .menu(&menu)
-        .tooltip("PlayDeck")
+        .tooltip("Console+")
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| {
             let app = app.clone();
@@ -803,7 +820,7 @@ fn setup_tray(app: &tauri::App) -> tauri::Result<()> {
                 "tray_toggle" => {
                     tauri::async_runtime::spawn(async move {
                         if let Err(error) = toggle(app).await {
-                            eprintln!("PlayDeck: tray toggle: {error}");
+                            eprintln!("Console+: tray toggle: {error}");
                         }
                     });
                 }
@@ -822,7 +839,7 @@ fn setup_tray(app: &tauri::App) -> tauri::Result<()> {
                     tauri::async_runtime::spawn(async move {
                         let state = app.state::<AppState>();
                         if let Err(error) = launch::close_game(&state).await {
-                            eprintln!("PlayDeck: tray kill game: {error}");
+                            eprintln!("Console+: tray kill game: {error}");
                         }
                     });
                 }
@@ -846,7 +863,7 @@ fn setup_tray(app: &tauri::App) -> tauri::Result<()> {
                 let app = tray.app_handle().clone();
                 tauri::async_runtime::spawn(async move {
                     if let Err(error) = toggle(app).await {
-                        eprintln!("PlayDeck: tray click: {error}");
+                        eprintln!("Console+: tray click: {error}");
                     }
                 });
             }
@@ -866,7 +883,7 @@ fn setup_tray(app: &tauri::App) -> tauri::Result<()> {
 pub fn run() {
     let start_hidden = std::env::args().any(|arg| arg == "--background");
     let state = AppState::new().unwrap_or_else(|error| {
-        eprintln!("PlayDeck: {error}");
+        eprintln!("Console+: {error}");
         std::process::exit(1);
     });
     tauri::Builder::default()
@@ -884,7 +901,7 @@ pub fn run() {
                     if running.is_some() {
                         drop(running);
                         if let Err(error) = toggle(app.clone()).await {
-                            eprintln!("PlayDeck: {error}");
+                            eprintln!("Console+: {error}");
                         }
                         return;
                     }
@@ -896,7 +913,7 @@ pub fn run() {
                     show_window(&app, &state, settings.start_fullscreen).await
                 };
                 if let Err(error) = result {
-                    eprintln!("PlayDeck: {error}");
+                    eprintln!("Console+: {error}");
                 }
             });
         }))
@@ -935,14 +952,14 @@ pub fn run() {
                 .allow_directory(state.store_service.image_directory(), true)?;
 
             if let Err(error) = setup_tray(app) {
-                eprintln!("PlayDeck: tray setup: {error}");
+                eprintln!("Console+: tray setup: {error}");
             }
 
             if !start_hidden {
                 tauri::async_runtime::spawn(async move {
                     let state = handle.state::<AppState>();
                     if let Err(error) = desktop::recover_display_preview().await {
-                        eprintln!("PlayDeck: display preview recovery: {error}");
+                        eprintln!("Console+: display preview recovery: {error}");
                     }
                     if launch::recover_game(&handle).await {
                         if let Ok(Some(game)) = launch::running_game(handle.state::<AppState>()).await {
@@ -955,7 +972,7 @@ pub fn run() {
                     let settings = match state.store.run(|db| storage::settings(db)).await {
                         Ok(settings) => settings,
                         Err(error) => {
-                            eprintln!("PlayDeck: settings: {error}");
+                            eprintln!("Console+: settings: {error}");
                             Settings::default()
                         }
                     };
@@ -966,7 +983,7 @@ pub fn run() {
                     if let Err(error) =
                         show_window(&handle, &state, settings.start_fullscreen).await
                     {
-                        eprintln!("PlayDeck: showing main window: {error}");
+                        eprintln!("Console+: showing main window: {error}");
                     }
                 });
             }
@@ -978,7 +995,7 @@ pub fn run() {
                             std::future::pending::<()>().await;
                             drop(connection);
                         }
-                        Err(error) => eprintln!("PlayDeck: notification service: {error}"),
+                        Err(error) => eprintln!("Console+: notification service: {error}"),
                     }
                 });
             }
@@ -989,7 +1006,7 @@ pub fn run() {
             tauri::async_runtime::spawn(drives::watch_mounts(app.handle().clone()));
             let handle = app.handle().clone();
             std::thread::Builder::new()
-                .name("playdeck-controller".into())
+                .name("consoleplus-controller".into())
                 .spawn(move || controller::run(handle))?;
             Ok(())
         })
@@ -1045,5 +1062,5 @@ pub fn run() {
             save_settings,
         ])
         .run(tauri::generate_context!())
-        .expect("error while running PlayDeck");
+        .expect("error while running Console+");
 }

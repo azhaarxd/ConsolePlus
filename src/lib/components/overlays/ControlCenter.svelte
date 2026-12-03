@@ -103,8 +103,8 @@
         closeSheetToDock();
       }
     };
-    window.addEventListener("playdeck:back", onBack);
-    return () => window.removeEventListener("playdeck:back", onBack);
+    window.addEventListener("consoleplus:back", onBack);
+    return () => window.removeEventListener("consoleplus:back", onBack);
   });
   $effect(() => {
     if (openSheet === "mic") void deck.refreshMicrophone();
@@ -847,7 +847,7 @@
                 onSelect: () => deck.executePowerAction("shutdown"),
               }}
             >
-              Turn Off PS5
+              Turn Off Console+
             </button>
             <button
               class="sheet-row-btn ps-focus"
@@ -862,7 +862,7 @@
                 onSelect: () => deck.executePowerAction("restart"),
               }}
             >
-              Restart PS5
+              Restart Console+
             </button>
             <button
               class="sheet-row-btn ps-focus"

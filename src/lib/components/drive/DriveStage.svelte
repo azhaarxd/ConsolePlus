@@ -18,7 +18,7 @@
         created = createDriveScene(canvas, { mode, still: deck.effectsMode === "off" });
         scene = created;
       })
-      .catch((error) => console.error("PlayDeck: drive scene", error));
+      .catch((error) => console.error("Console+: drive scene", error));
     return () => {
       gone = true;
       created?.dispose();

@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""Reconnect PlayDeck's paired gamepad. Exit once Linux exposes its input device."""
+"""Reconnect Console+'s paired gamepad. Exit once Linux exposes its input device."""
 import argparse
 import os
 import re
@@ -155,7 +155,7 @@ def main():
     parser.add_argument("--address")
     parser.add_argument("--supervised", action="store_true", help="Stop when the launcher closes stdin")
     args = parser.parse_args()
-    config = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "playdeck/controller-address"
+    config = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "consoleplus/controller-address"
     address = args.address or (config.read_text().strip() if config.is_file() else "")
     if not re.fullmatch(r"(?:[0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}", address):
         print("unpaired", flush=True)

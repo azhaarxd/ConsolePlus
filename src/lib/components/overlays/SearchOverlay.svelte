@@ -72,10 +72,10 @@
         query = ev.key === "Backspace" ? query.slice(0, -1) : query + ev.key;
       }
     };
-    window.addEventListener("playdeck:osk-shortcut", onOskShortcut);
+    window.addEventListener("consoleplus:osk-shortcut", onOskShortcut);
     window.addEventListener("keydown", onKey, true);
     return () => {
-      window.removeEventListener("playdeck:osk-shortcut", onOskShortcut);
+      window.removeEventListener("consoleplus:osk-shortcut", onOskShortcut);
       window.removeEventListener("keydown", onKey, true);
     };
   });

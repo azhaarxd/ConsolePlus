@@ -7,7 +7,7 @@
 </script>
 
 <!-- Zero-animation, zero-timer pitch-black OLED screen rendered while a game is running ("game:started").
-     Matches LaunchTransition's final #000000 frame seamlessly while PlayDeck is hidden behind the game. -->
+     Matches LaunchTransition's final #000000 frame seamlessly while Console+ is hidden behind the game. -->
 <main class="suspend-screen">
   {#if IS_MOCK}
     <div class="suspend-card">

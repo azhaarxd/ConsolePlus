@@ -1,4 +1,4 @@
-# PlayDeck Frontend — Notes for the Rust Backend Developer
+# Console+ Frontend — Notes for the Rust Backend Developer
 
 The Svelte 5, TypeScript, and Vite frontend lives in `src`. The native game launcher and system integrations live in `src-tauri`.
 
@@ -34,7 +34,7 @@ Tauri v2 deserializes `#[tauri::command]` parameters by name from the JSON paylo
 | `get_settings` | *(none)* | *(none)* |
 | `save_settings` | `s: Settings` | `{ s }` |
 
-> **Local File Artwork URLs (`Game.art`)**: When returning local filesystem paths for `grid`, `hero`, or `logo` (e.g. cached SteamGridDB images in `~/.local/share/playdeck/art/...`), return URLs consumable by the WebView (either via Tauri's `asset://localhost/...` protocol with `assetProtocol` enabled in `tauri.conf.json`, or a local loopback asset scheme).
+> **Local File Artwork URLs (`Game.art`)**: When returning local filesystem paths for `grid`, `hero`, or `logo` (e.g. cached SteamGridDB images in `~/.local/share/consoleplus/art/...`), return URLs consumable by the WebView (either via Tauri's `asset://localhost/...` protocol with `assetProtocol` enabled in `tauri.conf.json`, or a local loopback asset scheme).
 
 ---
 

@@ -241,7 +241,7 @@ export const storeService = {
     if (IS_MOCK) {
       return {
         ...game,
-        description: `${game.title} is ready to explore. Browse the latest details and offers without leaving PlayDeck.`,
+        description: `${game.title} is ready to explore. Browse the latest details and offers without leaving Console+.`,
         releaseDate: "Available now",
         developers: ["Featured Studio"],
         publishers: ["Featured Publisher"],
@@ -366,7 +366,7 @@ export const storeService = {
   async wishlist(): Promise<string[]> {
     if (IS_MOCK) {
       try {
-        const value: unknown = JSON.parse(localStorage.getItem("playdeck.store-wishlist") ?? "[]");
+        const value: unknown = JSON.parse(localStorage.getItem("consoleplus.store-wishlist") ?? "[]");
         return Array.isArray(value) ? value.filter((id): id is string => typeof id === "string") : [];
       } catch {
         return [];
@@ -381,7 +381,7 @@ export const storeService = {
       if (current.has(appId)) current.delete(appId);
       else current.add(appId);
       const next = [...current];
-      localStorage.setItem("playdeck.store-wishlist", JSON.stringify(next));
+      localStorage.setItem("consoleplus.store-wishlist", JSON.stringify(next));
       return next;
     }
     return toggle_store_wishlist(appId);

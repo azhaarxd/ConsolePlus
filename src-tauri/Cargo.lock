@@ -539,6 +539,31 @@ dependencies = [
 ]
 
 [[package]]
+name = "consoleplus"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "futures-util",
+ "hex",
+ "percent-encoding",
+ "reqwest 0.12.28",
+ "rusqlite",
+ "sdl2",
+ "serde",
+ "serde_json",
+ "sha2 0.11.2",
+ "shlex 1.3.0",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-single-instance",
+ "tempfile",
+ "tokio",
+ "url",
+ "uuid",
+ "zbus",
+]
+
+[[package]]
 name = "const-oid"
 version = "0.10.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2805,31 +2830,6 @@ name = "pkg-config"
 version = "0.3.34"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f6b464fbc74e149a392436b17d523f769e057cb6877f6a5c4618bc6f11800548"
-
-[[package]]
-name = "playdeck"
-version = "0.1.0"
-dependencies = [
- "chrono",
- "futures-util",
- "hex",
- "percent-encoding",
- "reqwest 0.12.28",
- "rusqlite",
- "sdl2",
- "serde",
- "serde_json",
- "sha2 0.11.2",
- "shlex 1.3.0",
- "tauri",
- "tauri-build",
- "tauri-plugin-single-instance",
- "tempfile",
- "tokio",
- "url",
- "uuid",
- "zbus",
-]
 
 [[package]]
 name = "plist"

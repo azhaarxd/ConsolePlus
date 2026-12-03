@@ -1,6 +1,8 @@
-# PlayDeck
+# Console+
 
-PlayDeck is a fullscreen game launcher for Arch Linux and Hyprland. Its Tauri 2 backend uses the local desktop session for game launches, controller input, audio, networking, battery status, and media controls.
+Console+ is a fullscreen game launcher for Arch Linux and Hyprland. Its Tauri 2 backend uses the local desktop session for game launches, controller input, audio, networking, battery status, and media controls.
+
+Console+ was previously called PlayDeck. On its first start it moves PlayDeck's data to the new locations: `~/.local/share/playdeck`, `~/.config/playdeck` and `~/.cache/playdeck` become `…/consoleplus`, the database becomes `consoleplus.sqlite3`, and saved UI preferences carry over. Close PlayDeck first (`pkill -x playdeck`); Console+ refuses to start while it is still running, so the database is never moved while in use. The Arch package replaces the `playdeck` package.
 
 ## Install on Arch
 
@@ -17,9 +19,9 @@ cd packaging/arch
 makepkg -si
 ```
 
-Launch **PlayDeck** from the app menu or run `playdeck --toggle`. Invoke the same command again to hide or restore its window. **Exit to Desktop** in Control Center also hides the window.
+Launch **Console+** from the app menu or run `consoleplus --toggle`. Invoke the same command again to hide or restore its window. **Exit to Desktop** in Control Center also hides the window.
 
-On the wake screen, press PS, press Enter, or click. Choose a local PlayDeck profile to enter Home. The arrow keys move focus, Enter selects, Esc goes back, O opens Options, and Q/E switch between Games and Media. Tap P for Control Center or hold P to return home.
+On the wake screen, press PS, press Enter, or click. Choose a local Console+ profile to enter Home. The arrow keys move focus, Enter selects, Esc goes back, O opens Options, and Q/E switch between Games and Media. Tap P for Control Center or hold P to return home.
 
 For a browser preview with a sample library, run `npm run dev` and open the local address printed by Vite. For native development and a release build, run these from the project root.
 
@@ -29,54 +31,54 @@ npm run tauri dev
 npm run tauri build
 ```
 
-The release executable is `src-tauri/target/release/playdeck`. The Tauri build also produces a Debian bundle under `src-tauri/target/release/bundle/deb/`. On Arch, use the native package for installation. If you installed Rust with rustup, make sure your shell includes `~/.cargo/bin` in `PATH`.
+The release executable is `src-tauri/target/release/consoleplus`. The Tauri build also produces a Debian bundle under `src-tauri/target/release/bundle/deb/`. On Arch, use the native package for installation. If you installed Rust with rustup, make sure your shell includes `~/.cargo/bin` in `PATH`.
 
 ## Game library
 
-- **God of War III Remastered.** Install Gow3Arch and open its launcher once to select and save your game dump. PlayDeck uses `gow3 --play` to launch the saved setup directly without opening the Gow3Arch launcher window. You can change that command in **Settings → Games** if you use a custom setup.
-- **Lutris.** Installed titles import on startup from the Lutris database, with `lutris -l -j --installed` as the native CLI fallback. Native entries launch as `lutris lutris:rungameid/<id>`. If native Lutris is already open, PlayDeck starts the URI in a private D-Bus session so the launch stays in its tracked cgroup. Games that depend on host-session portals may need Lutris closed before launch. PlayDeck tracks processes created by the launch. A game delegated to an already running external launcher can be outside the cgroup. Restart PlayDeck to import newly installed titles.
-- **Gamescope.** Install it with `sudo pacman -S gamescope` if you want it. Enable it per game and enter its arguments in the game editor, for example `-W 1920 -H 1080 -f`. PlayDeck passes the game as the wrapped command.
-- **External drives.** Mount a drive using your file manager or udisks2. PlayDeck looks for native executables, launch scripts and Windows executables in traditional Wine and Lutris-style layouts. Choose **Add** on a discovery notification to save the entry. Check the suggested executable in Settings if a folder contains several. Discovered Wine commands use `wine` from your PATH. Edit the command if the game requires a different runner.
+- **God of War III Remastered.** Install Gow3Arch and open its launcher once to select and save your game dump. Console+ uses `gow3 --play` to launch the saved setup directly without opening the Gow3Arch launcher window. You can change that command in **Settings → Games** if you use a custom setup.
+- **Lutris.** Installed titles import on startup from the Lutris database, with `lutris -l -j --installed` as the native CLI fallback. Native entries launch as `lutris lutris:rungameid/<id>`. If native Lutris is already open, Console+ starts the URI in a private D-Bus session so the launch stays in its tracked cgroup. Games that depend on host-session portals may need Lutris closed before launch. Console+ tracks processes created by the launch. A game delegated to an already running external launcher can be outside the cgroup. Restart Console+ to import newly installed titles.
+- **Gamescope.** Install it with `sudo pacman -S gamescope` if you want it. Enable it per game and enter its arguments in the game editor, for example `-W 1920 -H 1080 -f`. Console+ passes the game as the wrapped command.
+- **External drives.** Mount a drive using your file manager or udisks2. Console+ looks for native executables, launch scripts and Windows executables in traditional Wine and Lutris-style layouts. Choose **Add** on a discovery notification to save the entry. Check the suggested executable in Settings if a folder contains several. Discovered Wine commands use `wine` from your PATH. Edit the command if the game requires a different runner.
 
-Launch commands use shell-style argument quoting. For pipelines or variable expansion, point PlayDeck at a script, or configure an explicit shell such as `sh -lc 'exec "$HOME/bin/launch-game"'`. For games started through a custom script, any background children in the game's systemd user cgroup count toward that session.
+Launch commands use shell-style argument quoting. For pipelines or variable expansion, point Console+ at a script, or configure an explicit shell such as `sh -lc 'exec "$HOME/bin/launch-game"'`. For games started through a custom script, any background children in the game's systemd user cgroup count toward that session.
 
-PlayDeck keeps SQLite data in `~/.local/share/playdeck/playdeck.sqlite3` and tracks elapsed time at millisecond precision. The UI reports whole minutes. XDG data and cache overrides are honored.
+Console+ keeps SQLite data in `~/.local/share/consoleplus/consoleplus.sqlite3` and tracks elapsed time at millisecond precision. The UI reports whole minutes. XDG data and cache overrides are honored.
 
 ## Artwork
 
-Create an API key on the [SteamGridDB preferences page](https://www.steamgriddb.com/profile/preferences/api). In PlayDeck, open **Settings → SteamGridDB**, paste the key, and choose **Save Key**. Use **Fetch Art** from the game editor or **Fetch Artwork** from the game's menu. Downloaded grid, hero, and logo images are cached under `~/.cache/playdeck/art/`.
+Create an API key on the [SteamGridDB preferences page](https://www.steamgriddb.com/profile/preferences/api). In Console+, open **Settings → SteamGridDB**, paste the key, and choose **Save Key**. Use **Fetch Art** from the game editor or **Fetch Artwork** from the game's menu. Downloaded grid, hero, and logo images are cached under `~/.cache/consoleplus/art/`.
 
-For personal artwork, paste an absolute path, a `~/` path or a local `file:` URL into the corresponding game editor field. PlayDeck copies the image into its cache and uses it in preference to a SteamGridDB download. Supported formats are PNG, JPEG, WebP, and GIF up to 20 MiB. Back up the artwork cache with the database if you want to retain custom copies.
+For personal artwork, paste an absolute path, a `~/` path or a local `file:` URL into the corresponding game editor field. Console+ copies the image into its cache and uses it in preference to a SteamGridDB download. Supported formats are PNG, JPEG, WebP, and GIF up to 20 MiB. Back up the artwork cache with the database if you want to retain custom copies.
 
 ## Hyprland and rendering
 
-This system uses Hyprland 0.57 and a Lua configuration. Copy [the Lua snippet](integration/playdeck-hyprland.lua) into your Hyprland config directory and include it from `hyprland.lua`.
+This system uses Hyprland 0.57 and a Lua configuration. Copy [the Lua snippet](integration/consoleplus-hyprland.lua) into your Hyprland config directory and include it from `hyprland.lua`.
 
 ```lua
-require("playdeck-hyprland")
+require("consoleplus-hyprland")
 ```
 
-For a hyprlang `hyprland.conf`, see [the conf snippet](integration/playdeck-hyprland.conf). Copy its rules and bind into your config or source it. Both examples bind **Super+P** (`Meta+P`) and match the `playdeck` window class. PlayDeck uses its fullscreen setting on open and restores fullscreen when a game exits. Uncomment the fullscreen rule if you want Hyprland to force it at window creation.
+For a hyprlang `hyprland.conf`, see [the conf snippet](integration/consoleplus-hyprland.conf). Copy its rules and bind into your config or source it. Both examples bind **Super+P** (`Meta+P`) and match the `consoleplus` window class. Console+ uses its fullscreen setting on open and restores fullscreen when a game exits. Uncomment the fullscreen rule if you want Hyprland to force it at window creation.
 
-PlayDeck prefers native Wayland on a Wayland session and preserves a user-supplied `GDK_BACKEND`. Start with stock WebKitGTK rendering. If the window is black or flickers, close PlayDeck and try the application-specific DMA-BUF override.
+Console+ prefers native Wayland on a Wayland session and preserves a user-supplied `GDK_BACKEND`. Start with stock WebKitGTK rendering. If the window is black or flickers, close Console+ and try the application-specific DMA-BUF override.
 
 ```sh
-PLAYDECK_WEBKIT_DMABUF=0 playdeck --toggle
+CONSOLEPLUS_WEBKIT_DMABUF=0 consoleplus --toggle
 ```
 
-This sets `WEBKIT_DISABLE_DMABUF_RENDERER=1` before WebKit starts. You can put the prefix in the Hyprland bind if it helps. On a hybrid laptop, to test NVIDIA PRIME offload for PlayDeck itself, start a fresh process with `__NV_PRIME_RENDER_OFFLOAD=1 __GLX_VENDOR_LIBRARY_NAME=nvidia`. For games, set their graphics environment in the game editor.
+This sets `WEBKIT_DISABLE_DMABUF_RENDERER=1` before WebKit starts. You can put the prefix in the Hyprland bind if it helps. On a hybrid laptop, to test NVIDIA PRIME offload for Console+ itself, start a fresh process with `__NV_PRIME_RENDER_OFFLOAD=1 __GLX_VENDOR_LIBRARY_NAME=nvidia`. For games, set their graphics environment in the game editor.
 
 ### Dedicated session
 
-Install the Arch package, Hyprland 0.57 or newer, SDDM, hypridle, hyprlock, and the Hyprland and GTK desktop portals. Select **PlayDeck** under SDDM’s session chooser and sign in with your Linux account. The profile picker inside PlayDeck selects a local profile. Use **Control Center → Power → Sign out to SDDM** or **Ctrl+Alt+Esc** to return to SDDM.
+Install the Arch package, Hyprland 0.57 or newer, SDDM, hypridle, hyprlock, and the Hyprland and GTK desktop portals. Select **Console+** under SDDM’s session chooser and sign in with your Linux account. The profile picker inside Console+ selects a local profile. Use **Control Center → Power → Sign out to SDDM** or **Ctrl+Alt+Esc** to return to SDDM.
 
-The session supervises the packaged shell. After a crash, the shell reattaches to a game if its registered systemd unit is active and a mapped window on this compositor belongs to that unit. **Super+P** or the controller’s PS button returns to PlayDeck from an app or game.
+The session supervises the packaged shell. After a crash, the shell reattaches to a game if its registered systemd unit is active and a mapped window on this compositor belongs to that unit. **Super+P** or the controller’s PS button returns to Console+ from an app or game.
 
 The animated SDDM theme is optional. To enable or remove it after installing the package, run the corresponding command. SDDM applies the change at its next start.
 
 ```sh
-sudo sh /usr/share/doc/playdeck/sddm-theme/install.sh
-sudo sh /usr/share/doc/playdeck/sddm-theme/install.sh remove
+sudo sh /usr/share/doc/consoleplus/sddm-theme/install.sh
+sudo sh /usr/share/doc/consoleplus/sddm-theme/install.sh remove
 ```
 
 ### Session controls
@@ -90,9 +92,9 @@ sudo sh /usr/share/doc/playdeck/sddm-theme/install.sh remove
 
 ## Desktop integrations
 
-- **Controller.** PlayDeck automatically reconnects the paired DualShock 4 whenever the launcher opens. Tap PS once to wake it. Set the paired device address in `~/.config/playdeck/controller-address` (one Bluetooth address on its own line). The helper powers on the adapter if needed and retries until Linux exposes the gamepad. Keyboard and mouse navigation stay available. Starting a game with Enter or a click stops retries for that game session, including while the in-game overlay is open. Returning Home starts a fresh check. During gameplay, tap **PS** (or press **Super+P**) to open or dismiss the transparent Control Center overlay over the running game, hold **PS** to return to the Home screen while keeping the game running, or choose **Resume Game** / **Close Game**. The same helper can run directly as `integration/controller/reconnect.py`. Use the Settings controller diagnostics to check the buttons, including PS. SDL reads the buttons on Home and overlays, while a passive read-only `evdev` filter listens for the PS button during gameplay. PlayDeck uses the kernel controller charge percentage when available and falls back to SDL battery bands. Wired controllers may expose no charge reading. Use standard session input permissions.
+- **Controller.** Console+ automatically reconnects the paired DualShock 4 whenever the launcher opens. Tap PS once to wake it. Set the paired device address in `~/.config/consoleplus/controller-address` (one Bluetooth address on its own line). The helper powers on the adapter if needed and retries until Linux exposes the gamepad. Keyboard and mouse navigation stay available. Starting a game with Enter or a click stops retries for that game session, including while the in-game overlay is open. Returning Home starts a fresh check. During gameplay, tap **PS** (or press **Super+P**) to open or dismiss the transparent Control Center overlay over the running game, hold **PS** to return to the Home screen while keeping the game running, or choose **Resume Game** / **Close Game**. The same helper can run directly as `integration/controller/reconnect.py`. Use the Settings controller diagnostics to check the buttons, including PS. SDL reads the buttons on Home and overlays, while a passive read-only `evdev` filter listens for the PS button during gameplay. Console+ uses the kernel controller charge percentage when available and falls back to SDL battery bands. Wired controllers may expose no charge reading. Use standard session input permissions.
 - **Control Center.** `wpctl` from WirePlumber controls the default PipeWire sink. NetworkManager and UPower provide Wi-Fi and battery status. MPRIS reports playback and controls the active media player. Power actions use the desktop session's systemd permissions.
-- **Media apps.** The Spotify shortcut selects a `spotify` executable or the Spotify Flatpak. The YouTube shortcut uses a Chromium-compatible browser in app mode. To add apps or override the built-in IDs, create `~/.config/playdeck/media-apps.json`.
+- **Media apps.** The Spotify shortcut selects a `spotify` executable or the Spotify Flatpak. The YouTube shortcut uses a Chromium-compatible browser in app mode. To add apps or override the built-in IDs, create `~/.config/consoleplus/media-apps.json`.
 
 ```json
 [
@@ -101,18 +103,18 @@ sudo sh /usr/share/doc/playdeck/sddm-theme/install.sh remove
 ]
 ```
 
-Media app launches hide PlayDeck. Use the Hyprland keybind to return.
+Media app launches hide Console+. Use the Hyprland keybind to return.
 
 ## Troubleshooting and verification
 
-- If a launch fails, check the existing UI toast. Game output goes to the user journal. Use `journalctl --user -u 'playdeck-game-*' -n 100` for recent output. Run PlayDeck from a terminal to see startup errors.
+- If a launch fails, check the existing UI toast. Game output goes to the user journal. Use `journalctl --user -u 'consoleplus-game-*' -n 100` for recent output. Run Console+ from a terminal to see startup errors.
 - For a blank status field, check `wpctl status`, `nmcli device`, `upower -e`, or `playerctl -l` as appropriate. `udisksctl monitor` can help distinguish an unmounted drive from a scanner issue.
-- If the keybind opens a second window or fails to focus PlayDeck, check the launcher command and the `class` field in `hyprctl -j clients`. The app uses the session D-Bus for single-instance toggling.
+- If the keybind opens a second window or fails to focus Console+, check the launcher command and the `class` field in `hyprctl -j clients`. The app uses the session D-Bus for single-instance toggling.
 - Run `cargo test --locked --manifest-path src-tauri/Cargo.toml` for the Lutris parser, drive scanner, and playtime tests. Run `npm run check` for frontend type checking.
-- While a game runs, PlayDeck hides the WebView, suspends Svelte animations and audio, and pauses status polling, mount scans, and controller processing. The session monitor waits for systemd. Measure release startup to the first mapped frame separately from time to Home. The wake screen waits for input, then the selected profile transitions into Home. For memory, sum PSS for PlayDeck and its WebKit subprocesses so shared pages are counted proportionally.
+- While a game runs, Console+ hides the WebView, suspends Svelte animations and audio, and pauses status polling, mount scans, and controller processing. The session monitor waits for systemd. Measure release startup to the first mapped frame separately from time to Home. The wake screen waits for input, then the selected profile transitions into Home. For memory, sum PSS for Console+ and its WebKit subprocesses so shared pages are counted proportionally.
 
 ### Measurements on the Arch test machine
 
-With stock rendering, a fresh release process mapped a fullscreen Wayland window in 0.18–0.30 seconds. PlayDeck and its WebKit processes used 320–351 MiB combined PSS on the idle profile screen. The DMA-BUF override rendered correctly and used 306–325 MiB. NVIDIA PRIME offload also rendered correctly. The 150 MB idle target remains unmet.
+With stock rendering, a fresh release process mapped a fullscreen Wayland window in 0.18–0.30 seconds. Console+ and its WebKit processes used 320–351 MiB combined PSS on the idle profile screen. The DMA-BUF override rendered correctly and used 306–325 MiB. NVIDIA PRIME offload also rendered correctly. The 150 MB idle target remains unmet.
 
 During a seven-second sample with a test process running, the hidden launcher and its WebKit children used 0.0% sampled CPU. None of those processes appeared in NVIDIA's per-process GPU sample.

@@ -205,7 +205,7 @@
         searchInputEl?.blur();
       }
     };
-    window.addEventListener("playdeck:back", back);
+    window.addEventListener("consoleplus:back", back);
     void loadGames("");
     void storeService.wishlist().then((items) => { wishlist = items; }).catch(() => {
       wishlist = [];
@@ -214,7 +214,7 @@
       clearTimeout(debounceTimer);
       requestSequence++;
       detailSequence++;
-      window.removeEventListener("playdeck:back", back);
+      window.removeEventListener("consoleplus:back", back);
     };
   });
 </script>
@@ -274,7 +274,7 @@
 
       <div class="section-heading">
         <div>
-          <p>{query ? "Search results" : "PLAYDECK STORE"}</p>
+          <p>{query ? "Search results" : "CONSOLE+ STORE"}</p>
           <h2>{query ? `Results for “${query}”` : categories.find((item) => item.id === category)?.label}</h2>
         </div>
         {#if !loading && games.length}<span>{games.length} games</span>{/if}
@@ -324,7 +324,7 @@
                 {#if game.coverUrl}
                   <img src={game.coverUrl} alt="" loading={index < 10 ? "eager" : "lazy"} onload={cacheImage} onerror={(event) => imageFallback(event, game.headerUrl)} />
                 {:else}
-                  <span class="cover-placeholder">PLAYDECK</span>
+                  <span class="cover-placeholder">CONSOLE+</span>
                 {/if}
                 {#if game.discountPercent && game.discountPercent > 0}
                   <span class="discount">-{Math.round(game.discountPercent)}%</span>

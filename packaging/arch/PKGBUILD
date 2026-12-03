@@ -1,8 +1,11 @@
-pkgname=playdeck
+pkgname=consoleplus
 pkgver=0.1.0
-pkgrel=2
-pkgdesc='Fullscreen console-style launcher for Arch Linux'
+pkgrel=1
+pkgdesc='Console+: a console-style desktop environment and game launcher for Arch Linux'
 arch=('x86_64')
+provides=('playdeck')
+conflicts=('playdeck')
+replaces=('playdeck')
 options=('!lto' '!debug')
 depends=('bluez' 'bluez-utils' 'python-gobject' 'dbus' 'gtk3' 'libayatana-appindicator' 'librsvg' 'sdl2' 'sqlite' 'systemd' 'webkit2gtk-4.1')
 makedepends=('nodejs' 'npm' 'pkgconf' 'rust')
@@ -10,7 +13,7 @@ optdepends=(
   'chromium: YouTube app window'
   'flatpak: Spotify Flatpak'
   'gamescope: optional per-game wrapper'
-  'hyprland: dedicated PlayDeck session'
+  'hyprland: dedicated Console+ session'
   'hypridle: dedicated session locking'
   'hyprlock: dedicated session lock screen'
   'sddm: dedicated session login'
@@ -52,22 +55,22 @@ check() {
 package() {
   cd "$srcdir/$pkgname"
   local target_dir=${CARGO_TARGET_DIR:-"$PWD/src-tauri/target"}
-  install -Dm755 "$target_dir/release/playdeck" "$pkgdir/usr/bin/playdeck"
-  install -Dm644 integration/playdeck.desktop "$pkgdir/usr/share/applications/playdeck.desktop"
-  install -Dm644 public/app-icon.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/playdeck.svg"
-  install -Dm644 integration/sddm/playdeck-session.desktop "$pkgdir/usr/share/wayland-sessions/playdeck.desktop"
-  install -Dm755 integration/sddm/start-session "$pkgdir/usr/share/playdeck/start-session"
-  install -Dm755 integration/sddm/supervise "$pkgdir/usr/share/playdeck/supervise"
+  install -Dm755 "$target_dir/release/consoleplus" "$pkgdir/usr/bin/consoleplus"
+  install -Dm644 integration/consoleplus.desktop "$pkgdir/usr/share/applications/consoleplus.desktop"
+  install -Dm644 public/app-icon.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/consoleplus.svg"
+  install -Dm644 integration/sddm/consoleplus-session.desktop "$pkgdir/usr/share/wayland-sessions/consoleplus.desktop"
+  install -Dm755 integration/sddm/start-session "$pkgdir/usr/share/consoleplus/start-session"
+  install -Dm755 integration/sddm/supervise "$pkgdir/usr/share/consoleplus/supervise"
   for file in session.lua idle.conf lock.conf; do
-    install -Dm644 "integration/sddm/$file" "$pkgdir/usr/share/playdeck/$file"
+    install -Dm644 "integration/sddm/$file" "$pkgdir/usr/share/consoleplus/$file"
   done
-  install -Dm644 integration/sddm/playdeck-portals.conf "$pkgdir/usr/share/xdg-desktop-portal/playdeck-portals.conf"
-  install -Dm755 integration/sddm/install.sh "$pkgdir/usr/share/doc/playdeck/sddm-theme/install.sh"
-  install -Dm644 integration/sddm/zz-playdeck-startup.conf "$pkgdir/usr/share/doc/playdeck/sddm-theme/zz-playdeck-startup.conf"
+  install -Dm644 integration/sddm/consoleplus-portals.conf "$pkgdir/usr/share/xdg-desktop-portal/consoleplus-portals.conf"
+  install -Dm755 integration/sddm/install.sh "$pkgdir/usr/share/doc/consoleplus/sddm-theme/install.sh"
+  install -Dm644 integration/sddm/zz-consoleplus-startup.conf "$pkgdir/usr/share/doc/consoleplus/sddm-theme/zz-consoleplus-startup.conf"
   for file in Main.qml Atmosphere.qml atmosphere.frag.qsb metadata.desktop theme.conf; do
-    install -Dm644 "integration/sddm/playdeck-startup/$file" "$pkgdir/usr/share/doc/playdeck/sddm-theme/playdeck-startup/$file"
+    install -Dm644 "integration/sddm/consoleplus-startup/$file" "$pkgdir/usr/share/doc/consoleplus/sddm-theme/consoleplus-startup/$file"
   done
-  install -Dm644 README.md "$pkgdir/usr/share/doc/playdeck/README.md"
-  install -Dm644 integration/playdeck-hyprland.lua "$pkgdir/usr/share/doc/playdeck/hyprland.lua"
-  install -Dm644 integration/playdeck-hyprland.conf "$pkgdir/usr/share/doc/playdeck/hyprland.conf"
+  install -Dm644 README.md "$pkgdir/usr/share/doc/consoleplus/README.md"
+  install -Dm644 integration/consoleplus-hyprland.lua "$pkgdir/usr/share/doc/consoleplus/hyprland.lua"
+  install -Dm644 integration/consoleplus-hyprland.conf "$pkgdir/usr/share/doc/consoleplus/hyprland.conf"
 }

@@ -1,4 +1,4 @@
-// SOLE gateway between PlayDeck UI and the Rust Tauri backend.
+// SOLE gateway between Console+ UI and the Rust Tauri backend.
 // No component may call @tauri-apps/api invoke() or listen() directly.
 
 import { invoke as tauriInvoke } from "@tauri-apps/api/core";
@@ -11,7 +11,7 @@ import type {
   MediaControlAction,
   NewGameInput,
   NowPlaying,
-  PlayDeckEventMap,
+  ConsolePlusEventMap,
   PowerAction,
   Settings,
   SystemStatus,
@@ -39,16 +39,16 @@ export const IS_MOCK =
 // ---------------------------------------------------------------------------
 
 type Listener<T> = (payload: T) => void;
-const mockListeners = new Map<keyof PlayDeckEventMap, Set<Listener<unknown>>>();
+const mockListeners = new Map<keyof ConsolePlusEventMap, Set<Listener<unknown>>>();
 
-function emitMock<K extends keyof PlayDeckEventMap>(
+function emitMock<K extends keyof ConsolePlusEventMap>(
   event: K,
-  payload: PlayDeckEventMap[K]
+  payload: ConsolePlusEventMap[K]
 ): void {
   const set = mockListeners.get(event);
   if (!set) return;
   for (const fn of set) {
-    (fn as Listener<PlayDeckEventMap[K]>)(payload);
+    (fn as Listener<ConsolePlusEventMap[K]>)(payload);
   }
 }
 
@@ -162,7 +162,7 @@ const DEFAULT_SETTINGS: Settings = {
 function loadMockSettings(): Settings {
   if (typeof localStorage === "undefined") return { ...DEFAULT_SETTINGS };
   try {
-    const raw = localStorage.getItem("playdeck.mock.settings");
+    const raw = localStorage.getItem("consoleplus.mock.settings");
     if (!raw) return { ...DEFAULT_SETTINGS };
     return { ...DEFAULT_SETTINGS, ...JSON.parse(raw) };
   } catch {
@@ -431,7 +431,7 @@ export async function set_cursor_hidden(hidden: boolean): Promise<void> {
 
 export async function power_action(action: PowerAction): Promise<void> {
   if (IS_MOCK) {
-    console.info(`[PlayDeck Mock] power_action("${action}") invoked`);
+    console.info(`[Console+ Mock] power_action("${action}") invoked`);
     return;
   }
   return invoke<void>("power_action", { action });
@@ -449,7 +449,7 @@ export async function save_settings(s: Settings): Promise<void> {
     mockSettings = structuredClone(s);
     if (typeof localStorage !== "undefined") {
       try {
-        localStorage.setItem("playdeck.mock.settings", JSON.stringify(mockSettings));
+        localStorage.setItem("consoleplus.mock.settings", JSON.stringify(mockSettings));
       } catch {
         // Ignore storage quota errors
       }
@@ -486,9 +486,9 @@ export const open_store_url = (url: string): Promise<void> =>
 // SHARED CONTRACT — Events (listen)
 // ---------------------------------------------------------------------------
 
-export async function listen_event<K extends keyof PlayDeckEventMap>(
+export async function listen_event<K extends keyof ConsolePlusEventMap>(
   event: K,
-  handler: (payload: PlayDeckEventMap[K]) => void
+  handler: (payload: ConsolePlusEventMap[K]) => void
 ): Promise<() => void> {
   if (IS_MOCK) {
     let set = mockListeners.get(event);
@@ -513,7 +513,7 @@ export async function listen_event<K extends keyof PlayDeckEventMap>(
     };
   }
 
-  const unlisten = await listen<PlayDeckEventMap[K]>(event, (ev) => {
+  const unlisten = await listen<ConsolePlusEventMap[K]>(event, (ev) => {
     handler(ev.payload);
   });
   return unlisten;
@@ -600,7 +600,7 @@ export const network_state = (scan: boolean): Promise<NetworkState> =>
 
 export async function connect_network(connection: NetworkConnection): Promise<NetworkState> {
   if (!IS_MOCK) return invoke("connect_network", { connection });
-  if (connection.kind === "personal" && connection.password !== "playdeck-preview") {
+  if (connection.kind === "personal" && connection.password !== "consoleplus-preview") {
     throw new Error("Wi-Fi activation failed. Check the password and signal, then try again.");
   }
   mockNetwork.accessPoints[0].active = true;
@@ -675,7 +675,7 @@ export async function finish_display(ticket: number, keep: boolean): Promise<Dis
   return displays();
 }
 
-export type DesktopNotification = PlayDeckEventMap["desktop:notification"];
+export type DesktopNotification = ConsolePlusEventMap["desktop:notification"];
 export const desktop_notifications = (): Promise<DesktopNotification[]> => IS_MOCK
   ? Promise.resolve([{ id: 1, app: "Files", title: "Backup complete", body: "Your files are up to date." }])
   : invoke("desktop_notifications");
