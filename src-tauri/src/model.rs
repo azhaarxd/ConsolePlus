@@ -129,6 +129,17 @@ pub enum WakeTheme {
     Ember,
 }
 
+/// What Console+ is set up for: which tab Home opens on, Do Not Disturb, the power profile and
+/// how apps open. The frontend applies these when the mode changes.
+#[derive(Clone, Copy, Default, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Mode {
+    #[default]
+    Gaming,
+    Entertainment,
+    Productivity,
+}
+
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Settings {
@@ -143,6 +154,8 @@ pub struct Settings {
     pub effects: Effects,
     #[serde(default)]
     pub wake_theme: WakeTheme,
+    #[serde(default)]
+    pub mode: Mode,
 }
 
 impl Default for Settings {
@@ -155,6 +168,7 @@ impl Default for Settings {
             home_music: true,
             effects: Effects::System,
             wake_theme: WakeTheme::Cobalt,
+            mode: Mode::Gaming,
         }
     }
 }

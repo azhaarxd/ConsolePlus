@@ -12,6 +12,7 @@ mod model;
 mod notifications;
 mod paths;
 mod platform;
+mod power;
 mod reconnect;
 mod storage;
 mod store;
@@ -1081,6 +1082,8 @@ pub fn run() {
             desktop::desktop_apps,
             desktop::launch_desktop_app,
             boxes::app_boxes,
+            power::power_profiles,
+            power::set_power_profile,
             boxes::set_app_box_frame,
             boxes::set_app_box_layout,
             boxes::show_app_box,

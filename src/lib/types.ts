@@ -43,6 +43,13 @@ export type NowPlaying = {
 
 export type WakeTheme = "cobalt" | "aurora" | "violet" | "ember";
 
+/** What Console+ is set up for; see `deck.setMode`. */
+export type ConsoleMode = "gaming" | "entertainment" | "productivity";
+export interface PowerProfiles {
+  active: string;
+  available: string[];
+}
+
 export type Settings = {
   accentColor: string;
   soundVolume: number;
@@ -51,6 +58,7 @@ export type Settings = {
   homeMusic: boolean;
   wakeTheme: WakeTheme;
   effects?: "system" | "full" | "reduced" | "off";
+  mode?: ConsoleMode;
 };
 
 export type FoundGame = {

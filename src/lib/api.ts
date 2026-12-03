@@ -14,6 +14,7 @@ import type {
   BoxLayout,
   BoxesView,
   FrameRect,
+  PowerProfiles,
   ConsolePlusEventMap,
   PowerAction,
   Settings,
@@ -701,6 +702,15 @@ function mockOpenBox(id: string, layout: BoxLayout): Promise<void> {
   }, 900);
   return mockShowBox(unit);
 }
+let mockPowerProfile = "balanced";
+export const power_profiles = (): Promise<PowerProfiles | null> => IS_MOCK
+  ? Promise.resolve({ active: mockPowerProfile, available: ["power-saver", "balanced", "performance"] })
+  : invoke("power_profiles");
+export async function set_power_profile(profile: string): Promise<void> {
+  if (!IS_MOCK) return invoke("set_power_profile", { profile });
+  mockPowerProfile = profile;
+}
+
 export const app_boxes = (): Promise<BoxesView> => IS_MOCK
   ? Promise.resolve(structuredClone(mockBoxes)) : invoke("app_boxes");
 export const set_app_box_frame = (layout: BoxLayout, frame: FrameRect): Promise<void> => IS_MOCK

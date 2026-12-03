@@ -12,6 +12,8 @@ import {
   open_app_box_menu,
   set_app_box_layout,
   show_app_box,
+  power_profiles,
+  set_power_profile,
   type DesktopApp,
   activate_mock_home_events,
   add_game,
@@ -63,6 +65,8 @@ import {
 import { HOME_INTRO_SWEEP_AT_SECONDS } from "../homeIntroTiming";
 import type {
   AppBox,
+  ConsoleMode,
+  PowerProfiles,
   BoxLayout,
   BoxesView,
   ControllerButton,
@@ -83,6 +87,13 @@ export type ScreenStage = "boot" | "profile" | "main";
 export type MainTab = "games" | "media" | "apps";
 /** Left to right, as the top bar shows them; L1 and R1 step through this order. */
 export const MAIN_TABS: readonly MainTab[] = ["games", "media", "apps"];
+
+/** What each mode changes when it's chosen. */
+export const MODES: Record<ConsoleMode, { title: string; detail: string; tab: MainTab; doNotDisturb: boolean; power: string }> = {
+  gaming: { title: "Gaming", detail: "Games first, performance power, no notifications", tab: "games", doNotDisturb: true, power: "performance" },
+  entertainment: { title: "Entertainment", detail: "Media first, TV and video apps full screen, no notifications", tab: "media", doNotDisturb: true, power: "balanced" },
+  productivity: { title: "Productivity", detail: "Apps first, apps in boxes you can snap, notifications on", tab: "apps", doNotDisturb: false, power: "balanced" },
+};
 export type OverlayKind =
   | "control-center"
   | "search"
@@ -722,6 +733,8 @@ class ConsolePlusStore {
     if (settings.status === "fulfilled") {
       this.settings = settings.value;
       this.applySettingsSideEffects(settings.value);
+      // Home opens on the mode's tab.
+      if (this.stage !== "main") this.activeTab = MODES[settings.value.mode ?? "gaming"].tab;
     }
     if (consoleSession.status === "fulfilled") {
       this.consoleSession = consoleSession.value;
@@ -1003,12 +1016,44 @@ class ConsolePlusStore {
       void this.runBoxAction(() => show_app_box(open.unit));
       return;
     }
-    const layout = this.appLayouts[app.id] ?? (app.group === "games" ? "full" : "boxed");
+    const fullByDefault = app.group === "games" || (this.mode === "entertainment" && app.group === "media");
+    const layout = this.appLayouts[app.id] ?? (fullByDefault ? "full" : "boxed");
     try {
       await launch_desktop_app(app.id, layout);
     } catch (error) {
       this.pushToast({ kind: "info", title: `${app.name} couldn't open`, subtitle: String(error) });
     }
+  }
+
+  get mode(): ConsoleMode {
+    return this.settings.mode ?? "gaming";
+  }
+
+  powerProfiles = $state<PowerProfiles | null>(null);
+
+  async refreshPowerProfiles(): Promise<void> {
+    this.powerProfiles = await power_profiles().catch(() => null);
+  }
+
+  /** Switches mode: Home's tab, Do Not Disturb and the power profile follow it. */
+  async setMode(mode: ConsoleMode): Promise<void> {
+    if (mode === this.mode) return;
+    const spec = MODES[mode];
+    if (!(await this.updateSettings({ mode }))) return;
+    this.activeTab = spec.tab;
+    if (this.doNotDisturb !== spec.doNotDisturb) {
+      this.doNotDisturb = spec.doNotDisturb;
+      saveLocalJson("consoleplus.doNotDisturb", spec.doNotDisturb);
+    }
+    if (this.powerProfiles?.available.includes(spec.power) && this.powerProfiles.active !== spec.power) {
+      try {
+        await set_power_profile(spec.power);
+      } catch (error) {
+        this.reportCommandError("Couldn't change the power profile", error);
+      }
+      await this.refreshPowerProfiles();
+    }
+    this.pushToast({ kind: "info", title: `${spec.title} mode`, subtitle: spec.detail }, undefined, false);
   }
 
   private applyBoxes(view: BoxesView): void {
