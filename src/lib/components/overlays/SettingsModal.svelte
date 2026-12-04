@@ -2,10 +2,12 @@
   import DesktopSettings from "./DesktopSettings.svelte";
   import SystemSettings, { type SystemPage } from "./SystemSettings.svelte";
   import DeviceSettings from "./DeviceSettings.svelte";
+  import ControllerSettings from "./ControllerSettings.svelte";
   import { onMount } from "svelte";
   import { IS_MOCK } from "../../api";
   import { focusManager, focusable } from "../../focus.svelte";
   import { controllerState } from "../../input.svelte";
+  import { FACE_LABELS, prompts, SHOULDER_LABELS } from "../../prompts.svelte";
   import { deck } from "../../state/deck.svelte";
   import { playBack, playMove, playSelect } from "../../sound";
   import type { ControllerButton, Game, WakeTheme } from "../../types";
@@ -111,6 +113,7 @@
     { id: "apps", title: "Desktop Apps and Windows" },
     { id: "defaults", title: "Default Apps" },
     { id: "controller", title: "Accessories" },
+    { id: "accessibility", title: "Accessibility" },
     { id: "input", title: "Keyboard, Mouse and Touchpad" },
     { id: "users", title: "Local Profiles" },
     { id: "theme", title: "Theme" },
@@ -124,11 +127,13 @@
 
   /** The open SystemSettings page, asked first when Circle is pressed. */
   let systemPage = $state<SystemSettings>();
+  /** Accessories, while it shows controller setup. */
+  let controllerPage = $state<ControllerSettings>();
 
   /** Pages drawn by SystemSettings. */
   const SYSTEM_PAGES: Partial<Record<Section, SystemPage>> = {
     modes: "modes", notifications: "notifications", defaults: "defaults", input: "input",
-    power: "power", datetime: "datetime", storage: "storage",
+    power: "power", datetime: "datetime", storage: "storage", accessibility: "accessibility",
   };
 
   /** Stroke icons for categories that have no drawing of their own below. */
@@ -144,7 +149,17 @@
     power: "M3 8h15v8H3zM18 11h2v2h-2M6 10.5v3M9 10.5v3M12 10.5v3",
     datetime: "M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zM12 7.5V12l3 2",
     storage: "M4 6.5h16v4H4zM4 13.5h16v4H4zM7 8.5h.01M7 15.5h.01",
+    accessibility: "M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zM12 7.3h.01M7.8 10.2l4.2 1 4.2-1M12 11.2v3l-2.2 3.4M12 14.2l2.2 3.4",
   };
+
+  /** The test grid names buttons where they are on the pad, in the pad's own labels. */
+  function testLabel(button: ControllerButton): string {
+    const face = ({ cross: "south", circle: "east", square: "west", triangle: "north" } as const)[button as "cross"];
+    if (face) return prompts.family === "generic" ? face.toUpperCase() : FACE_LABELS[prompts.family][face];
+    if (button === "l1" || button === "r1" || button === "l2" || button === "r2") return SHOULDER_LABELS[prompts.family][button];
+    if (button === "ps") return prompts.family === "playstation" ? "PS" : prompts.family === "nintendo" ? "HOME" : "GUIDE";
+    return button.toUpperCase();
+  }
 
   function cycleEffects() {
     const modes = ["system", "full", "reduced", "off"] as const;
@@ -343,7 +358,7 @@
       if (deck.overlay !== "settings") return;
       if (activeSubpage !== null) {
         ev.preventDefault();
-        if (systemPage?.back()) return;
+        if (systemPage?.back() || controllerPage?.back()) return;
         stepBackToCategories();
       }
     };
@@ -769,7 +784,7 @@
                     onSelect: () => titleInputEl?.focus(),
                   }}
                 >
-                  <label for="f-title">Title (✕ to type, Esc when done)</label>
+                  <label for="f-title">Title (<ButtonGlyph button="cross" size={16} /> to type, Esc when done)</label>
                   <input id="f-title" bind:this={titleInputEl} bind:value={formTitle} placeholder="God of War III Remastered" />
                 </div>
 
@@ -1180,7 +1195,7 @@
               onSelect: () => sgdInputEl?.focus(),
             }}
           >
-            <label for="f-sgd">SteamGridDB API Key (✕ to focus input)</label>
+            <label for="f-sgd">SteamGridDB API Key (<ButtonGlyph button="cross" size={16} /> to focus input)</label>
             <input
               id="f-sgd"
               type={showApiKey ? "text" : "password"}
@@ -1262,7 +1277,9 @@
             </span>
           </div>
 
-          <DeviceSettings kind="bluetooth" />
+          <ControllerSettings bind:this={controllerPage} startRow={1} />
+          <!-- After the setup rows, whose number varies: focus moves to the nearest row. -->
+          <DeviceSettings kind="bluetooth" startRow={20} />
           <div class="sticks-grid">
             <div class="stick-card">
               <span>LEFT STICK</span>
@@ -1312,9 +1329,10 @@
                 <ButtonGlyph
                   button={btn}
                   size={20}
+                  physical
                   active={controllerState.pressedButtons[btn]}
                 />
-                <span>{btn.toUpperCase()}</span>
+                <span>{testLabel(btn)}</span>
               </div>
             {/each}
           </div>
@@ -1387,7 +1405,7 @@
 
   .back-crumb {
     align-self: flex-start;
-    font-size: 14px;
+    font-size: calc(14px * var(--text-scale, 1));
     font-weight: 400;
     color: var(--text-secondary);
     cursor: pointer;
@@ -1401,7 +1419,7 @@
   }
 
   .clock {
-    font-size: 22px;
+    font-size: calc(22px * var(--text-scale, 1));
     font-weight: 300;
     color: rgb(var(--fg-rgb) / 0.92);
     font-variant-numeric: tabular-nums;
@@ -1461,7 +1479,7 @@
   }
 
   .cat-copy strong {
-    font-size: 29px;
+    font-size: calc(29px * var(--text-scale, 1));
     font-weight: 400;
     color: var(--fg);
   }
@@ -1469,7 +1487,7 @@
 
 
   .chevron {
-    font-size: 22px;
+    font-size: calc(22px * var(--text-scale, 1));
     font-weight: 300;
     color: rgb(var(--fg-rgb) / 0.45);
   }
@@ -1546,7 +1564,7 @@
   }
 
   .item-meta strong {
-    font-size: 14.5px;
+    font-size: calc(14.5px * var(--text-scale, 1));
     font-weight: 400;
     white-space: nowrap;
     overflow: hidden;
@@ -1554,7 +1572,7 @@
   }
 
   .item-meta span {
-    font-size: 12px;
+    font-size: calc(12px * var(--text-scale, 1));
     color: var(--text-secondary);
   }
 
@@ -1581,13 +1599,13 @@
 
   .input-row label,
   .input-row .lbl {
-    font-size: 11.5px;
+    font-size: calc(11.5px * var(--text-scale, 1));
     font-weight: 400;
     color: var(--text-muted);
   }
 
   .input-row input {
-    font-size: 14px;
+    font-size: calc(14px * var(--text-scale, 1));
     color: var(--fg);
     width: 100%;
   }
@@ -1654,12 +1672,12 @@
 
   .profile-photo-copy strong {
     font-weight: 500;
-    font-size: 14px;
+    font-size: calc(14px * var(--text-scale, 1));
   }
 
   .profile-photo-copy span {
     color: var(--text-secondary);
-    font-size: 12px;
+    font-size: calc(12px * var(--text-scale, 1));
     line-height: 1.45;
   }
 
@@ -1699,13 +1717,13 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    font-size: 15.5px;
+    font-size: calc(15.5px * var(--text-scale, 1));
     font-weight: 300;
   }
 
   .sub-kicker {
     margin-top: 4px;
-    font-size: 13.5px;
+    font-size: calc(13.5px * var(--text-scale, 1));
     font-weight: 300;
     color: var(--text-secondary);
   }
@@ -1723,7 +1741,7 @@
     display: flex;
     align-items: center;
     gap: 10px;
-    font-size: 13px;
+    font-size: calc(13px * var(--text-scale, 1));
     cursor: pointer;
   }
 
@@ -1745,12 +1763,12 @@
   }
 
   .theme-intro strong {
-    font-size: 15px;
+    font-size: calc(15px * var(--text-scale, 1));
     font-weight: 500;
   }
 
   .theme-intro span {
-    font-size: 13px;
+    font-size: calc(13px * var(--text-scale, 1));
     color: var(--text-secondary);
   }
 
@@ -1829,13 +1847,13 @@
   }
 
   .theme-meta strong {
-    font-size: 13px;
+    font-size: calc(13px * var(--text-scale, 1));
     font-weight: 500;
   }
 
   .theme-meta small {
     color: var(--text-secondary);
-    font-size: 11.5px;
+    font-size: calc(11.5px * var(--text-scale, 1));
   }
 
   .theme-check {
@@ -1849,11 +1867,11 @@
     border-radius: 50%;
     background: rgb(var(--fg-rgb) / .92);
     color: #141820;
-    font-size: 13px;
+    font-size: calc(13px * var(--text-scale, 1));
   }
 
   .desc {
-    font-size: 14.5px;
+    font-size: calc(14.5px * var(--text-scale, 1));
     font-weight: 300;
     color: var(--text-secondary);
     line-height: 1.6;
@@ -1863,7 +1881,7 @@
     padding: 6px 14px;
     border-radius: var(--radius-pill);
     background: rgb(var(--fg-rgb) / 0.08);
-    font-size: 13px;
+    font-size: calc(13px * var(--text-scale, 1));
     color: var(--fg);
   }
 
@@ -1885,7 +1903,7 @@
   }
 
   .stick-card span {
-    font-size: 11px;
+    font-size: calc(11px * var(--text-scale, 1));
     letter-spacing: 0.14em;
     color: var(--text-muted);
   }
@@ -1921,7 +1939,7 @@
     display: flex;
     align-items: center;
     gap: 9px;
-    font-size: 12px;
+    font-size: calc(12px * var(--text-scale, 1));
     color: var(--text-secondary);
     transition: transform 110ms ease, background-color 110ms ease;
   }

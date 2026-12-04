@@ -6,6 +6,7 @@
   import { controllerState, initInputSystem } from "./lib/input.svelte";
   import { HOME_AMBIENT_URL, setAudioSuspended, setBgmTrack } from "./lib/sound";
   import { deck } from "./lib/state/deck.svelte";
+  import { prompts } from "./lib/prompts.svelte";
 
   import SystemBackdrop from "./lib/components/boot/SystemBackdrop.svelte";
   import ExploreStory from "./lib/components/home/ExploreStory.svelte";
@@ -44,9 +45,16 @@
     !IS_MOCK && deck.inGameOverlayActive
   );
   const wall = document.createElement("canvas");
-  let reducedMotion = $state(false);
-  const effects = $derived(deck.settings.effects === "system" || !deck.settings.effects
-    ? (reducedMotion ? "reduced" : "full") : deck.settings.effects);
+  const effects = $derived(deck.effectsMode);
+  const textScale = $derived(Math.min(150, Math.max(100, deck.settings.textScale ?? 100)) / 100);
+  $effect(() => prompts.set(deck.promptFamily, deck.confirmEast));
+  // On the root, so layers outside the scaled screen (dialogs, toasts) follow too.
+  $effect(() => document.documentElement.style.setProperty("--text-scale", String(textScale)));
+  $effect(() => {
+    const root = document.documentElement;
+    if (deck.settings.highContrast) root.dataset.contrast = "high"; else delete root.dataset.contrast;
+    root.toggleAttribute("data-lightweight", Boolean(deck.settings.lightweight));
+  });
   const motionMs = $derived(effects === "full" ? 145 : effects === "reduced" ? 70 : 0);
   $effect(() => { if (deck.windowRevealed && effects !== "off") paintSystemWall(wall, width, height); });
   $effect(() => setAudioSuspended(!deck.windowRevealed || deck.sessionLocked || deck.suspendedForGame));
@@ -60,10 +68,7 @@
   });
 
   onMount(() => {
-    const media = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const updateMotion = () => { reducedMotion = media.matches; };
-    updateMotion();
-    media.addEventListener("change", updateMotion);
+    const stopPreferences = deck.watchPreferences();
     let cleanupDeck: (() => void) | undefined;
     let cleanupInput: (() => void) | undefined;
 
@@ -82,7 +87,7 @@
     });
 
     return () => {
-      media.removeEventListener("change", updateMotion);
+      stopPreferences();
       cleanupDeck?.();
       cleanupInput?.();
     };
@@ -445,7 +450,5 @@
     from { opacity: 1; }
     to { opacity: 0; }
   }
-  @media (prefers-reduced-motion: reduce) {
-    .home-intro-blackout { display: none; }
-  }
+  .console-screen:not([data-effects="full"]) .home-intro-blackout { display: none; }
 </style>

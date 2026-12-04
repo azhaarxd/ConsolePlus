@@ -26,11 +26,14 @@ def gamepad_ready(address, devices):
         bitmap = 0
         for word in keys[1].split():
             bitmap = (bitmap << (8 * struct.calcsize("L"))) | int(word, 16)
-        if not ((bitmap >> 0x130) & 1):
+        if not ((bitmap >> 0x130) & 1):  # BTN_SOUTH
             continue
         if f"u: uniq={address.lower()}" in block.lower().splitlines():
             return True
-        if re.search(r"^I: Bus=0003 Vendor=054c Product=(05c4|09cc|0ba0) ", block, re.M):
+        # Any gamepad plugged in by USB will do too: one with a Guide-style button
+        # (BTN_MODE) that isn't a keyboard claiming every key (KEY_Q).
+        usb = re.search(r"^I: Bus=0003 ", block, re.M)
+        if usb and (bitmap >> 0x13c) & 1 and not (bitmap >> 16) & 1:
             return True
     return False
 

@@ -156,6 +156,44 @@ pub struct Settings {
     pub wake_theme: WakeTheme,
     #[serde(default)]
     pub mode: Mode,
+    /// Whose button labels prompts show; automatic follows the connected pad.
+    #[serde(default)]
+    pub button_prompts: ButtonPrompts,
+    #[serde(default)]
+    pub confirm_button: ConfirmButton,
+    /// Text size in percent, 100 to 150.
+    #[serde(default = "default_text_scale")]
+    pub text_scale: u16,
+    #[serde(default)]
+    pub high_contrast: bool,
+    /// Fewer effects and less memory, for older computers.
+    #[serde(default)]
+    pub lightweight: bool,
+}
+
+fn default_text_scale() -> u16 {
+    100
+}
+
+#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum ButtonPrompts {
+    #[default]
+    Auto,
+    Playstation,
+    Xbox,
+    Nintendo,
+    Generic,
+}
+
+/// Which face button confirms. Automatic is the right one on Nintendo pads, else the bottom.
+#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum ConfirmButton {
+    #[default]
+    Auto,
+    South,
+    East,
 }
 
 impl Default for Settings {
@@ -169,6 +207,11 @@ impl Default for Settings {
             effects: Effects::System,
             wake_theme: WakeTheme::Cobalt,
             mode: Mode::Gaming,
+            button_prompts: ButtonPrompts::Auto,
+            confirm_button: ConfirmButton::Auto,
+            text_scale: default_text_scale(),
+            high_contrast: false,
+            lightweight: false,
         }
     }
 }
@@ -184,6 +227,8 @@ mod tests {
         )
         .unwrap();
         assert!(matches!(settings.wake_theme, WakeTheme::Cobalt));
+        assert_eq!(settings.text_scale, 100);
+        assert!(!settings.lightweight);
     }
 }
 
@@ -230,6 +275,26 @@ pub struct Controller {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub battery: Option<u8>,
     pub name: String,
+    /// Whose button labels the pad has, for prompts.
+    pub family: ControllerFamily,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ControllerFamily {
+    #[default]
+    Playstation,
+    Xbox,
+    Nintendo,
+    Generic,
+}
+
+/// A gamepad SDL has no button layout for, until it's set up in Settings.
+#[derive(Clone, PartialEq, Serialize)]
+pub struct UnmappedPad {
+    pub id: u32,
+    pub name: String,
+    pub guid: String,
 }
 
 #[derive(Clone, PartialEq, Serialize)]

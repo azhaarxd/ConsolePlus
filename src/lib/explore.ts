@@ -17,13 +17,13 @@ export const exploreStories: ExploreStory[] = [
   {
     title: "Introducing... Explore",
     summary: "Discover stories and updates from the world of PlayStation.",
-    body: "Move through the cards to browse stories. Select a story for a closer look. Press the circle button to return to where you left off.",
+    body: "Move through the cards to browse stories. Select a story for a closer look. Press the {back} to return to where you left off.",
     image: "/console/discover.svg", background: "/console/discover.svg",
   },
   {
     title: "PlayStation 5® User Experience",
     summary: "Take a look around your new home screen.",
-    body: "Press the PS button to open Control Center. Its cards give you access to activities, sound, accessories, and the game you are playing.",
+    body: "Press the {guide} to open Control Center. Its cards give you access to activities, sound, accessories, and the game you are playing.",
     image: "/console/experience.svg", background: "/console/experience.svg", action: "control-center",
   },
   {

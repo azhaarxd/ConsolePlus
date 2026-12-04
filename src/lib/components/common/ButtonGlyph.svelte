@@ -1,23 +1,35 @@
 <script lang="ts">
+  import { prompts, FACE_LABELS, SHOULDER_LABELS, type FacePosition, type PromptFamily } from "../../prompts.svelte";
   import type { ControllerButton } from "../../types";
 
   let {
     button,
     size = 22,
     active = false,
+    family,
+    physical = false,
   }: {
+    /** The action's button: Cross means confirm, wherever confirm sits on this pad. */
     button: ControllerButton;
     size?: number;
     active?: boolean;
+    /** Draw this family's labels instead of the current controller's. */
+    family?: PromptFamily;
+    /** `button` names a place on the pad (a diagram), not an action. */
+    physical?: boolean;
   } = $props();
 
-  const isBumper = $derived(
-    button === "l1" || button === "r1" || button === "l2" || button === "r2"
-  );
+  const shown = $derived(family ?? prompts.family);
+  const FACES: Record<string, FacePosition> = { cross: "south", circle: "east", square: "west", triangle: "north" };
+  const face = $derived(FACES[physical ? button : prompts.logical(button)] as FacePosition | undefined);
+  const shoulder = $derived(button === "l1" || button === "r1" || button === "l2" || button === "r2" ? button : null);
+  const isBumper = $derived(shoulder !== null);
   const isCapsule = $derived(button === "options" || button === "share");
+  const DOTS: Record<FacePosition, [number, number]> = { south: [12, 16.6], east: [16.6, 12], west: [7.4, 12], north: [12, 7.4] };
 </script>
 
-<!-- Authentic PS5 Monochrome White/Silver DualSense OS Button Glyphs -->
+<!-- Monochrome button glyphs in the connected controller's own labels. Vendor logos are not
+     drawn: Xbox and Nintendo use plain letters and shapes. -->
 <span
   class="glyph"
   class:is-bumper={isBumper}
@@ -26,32 +38,67 @@
   style="--glyph-size: {size}px"
   aria-hidden="true"
 >
-  {#if button === "cross"}
+  {#if face && shown !== "playstation"}
+    <svg viewBox="0 0 24 24" width={size} height={size}>
+      <circle cx="12" cy="12" r="10.2" fill="rgba(255,255,255,0.92)" />
+      {#if shown === "generic"}
+        {#each Object.entries(DOTS) as [position, [cx, cy]] (position)}
+          <circle {cx} {cy} r="2.1" fill={position === face ? "#090b10" : "none"} stroke="#090b10" stroke-width="1.2" />
+        {/each}
+      {:else}
+        <text x="12" y="16.3" text-anchor="middle" font-size="12.5" font-weight="800" fill="#090b10">{FACE_LABELS[shown][face]}</text>
+      {/if}
+    </svg>
+  {:else if face === "south"}
     <svg viewBox="0 0 24 24" width={size} height={size}>
       <circle cx="12" cy="12" r="10.2" fill="rgba(255,255,255,0.92)" />
       <path d="M8.4 8.4L15.6 15.6M15.6 8.4L8.4 15.6" stroke="#090b10" stroke-width="2.15" stroke-linecap="round" />
     </svg>
-  {:else if button === "circle"}
+  {:else if face === "east"}
     <svg viewBox="0 0 24 24" width={size} height={size}>
       <circle cx="12" cy="12" r="10.2" fill="rgba(255,255,255,0.92)" />
       <circle cx="12" cy="12" r="4.6" fill="none" stroke="#090b10" stroke-width="2.15" />
     </svg>
-  {:else if button === "triangle"}
+  {:else if face === "north"}
     <svg viewBox="0 0 24 24" width={size} height={size}>
       <circle cx="12" cy="12" r="10.2" fill="rgba(255,255,255,0.92)" />
       <path d="M12 7.1L16.7 15.3H7.3L12 7.1Z" fill="none" stroke="#090b10" stroke-width="2.05" stroke-linejoin="round" />
     </svg>
-  {:else if button === "square"}
+  {:else if face === "west"}
     <svg viewBox="0 0 24 24" width={size} height={size}>
       <circle cx="12" cy="12" r="10.2" fill="rgba(255,255,255,0.92)" />
       <rect x="7.9" y="7.9" width="8.2" height="8.2" rx="1.1" fill="none" stroke="#090b10" stroke-width="2.05" />
     </svg>
-  {:else if button === "l1" || button === "r1" || button === "l2" || button === "r2"}
+  {:else if shoulder}
     <svg viewBox="0 0 34 20" width={Math.round(size * 1.45)} height={Math.round(size * 0.88)}>
       <rect x="1" y="2" width="32" height="16" rx="5.5" fill="rgba(255,255,255,0.9)" />
       <text x="17" y="13.5" text-anchor="middle" font-size="9.5" font-weight="700" fill="#090b10" letter-spacing="0.4">
-        {button.toUpperCase()}
+        {SHOULDER_LABELS[shown][shoulder]}
       </text>
+    </svg>
+  {:else if shown === "nintendo" && (button === "options" || button === "share")}
+    <svg viewBox="0 0 24 24" width={size} height={size}>
+      <circle cx="12" cy="12" r="8.6" fill="rgba(255,255,255,0.9)" />
+      <path d={button === "options" ? "M12 7.6V16.4M7.6 12H16.4" : "M7.6 12H16.4"} stroke="#090b10" stroke-width="2" stroke-linecap="round" />
+    </svg>
+  {:else if button === "share" && shown !== "playstation"}
+    <!-- View: two overlapping windows -->
+    <svg viewBox="0 0 24 20" width={Math.round(size * 1.1)} height={Math.round(size * 0.9)}>
+      <rect x="4.5" y="2" width="15" height="16" rx="7.5" fill="rgba(255,255,255,0.9)" />
+      <rect x="8.2" y="6.4" width="5.2" height="4.4" rx="0.8" fill="none" stroke="#090b10" stroke-width="1.3" />
+      <rect x="10.6" y="9" width="5.2" height="4.4" rx="0.8" fill="rgba(255,255,255,0.9)" stroke="#090b10" stroke-width="1.3" />
+    </svg>
+  {:else if button === "ps" && shown === "nintendo"}
+    <!-- Home: a house -->
+    <svg viewBox="0 0 24 24" width={size} height={size}>
+      <circle cx="12" cy="12" r="10.4" fill="rgba(255,255,255,0.16)" stroke="currentColor" stroke-width="1.45" />
+      <path d="M7.4 11.6L12 7.6L16.6 11.6V16.4H7.4Z" fill="currentColor" />
+    </svg>
+  {:else if button === "ps" && shown !== "playstation"}
+    <!-- Guide: a plain ring -->
+    <svg viewBox="0 0 24 24" width={size} height={size}>
+      <circle cx="12" cy="12" r="10.4" fill="rgba(255,255,255,0.16)" stroke="currentColor" stroke-width="1.45" />
+      <circle cx="12" cy="12" r="5" fill="none" stroke="currentColor" stroke-width="2" />
     </svg>
   {:else if button === "options"}
     <svg viewBox="0 0 24 20" width={Math.round(size * 1.1)} height={Math.round(size * 0.9)}>

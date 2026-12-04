@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { deck } from "../../state/deck.svelte";
+  import { prompts } from "../../prompts.svelte";
   import { playBootChime, playSelect, unlockAudio } from "../../sound";
   import BrandMark from "../common/BrandMark.svelte";
   import WaveIntro from "./WaveIntro.svelte";
@@ -70,7 +71,7 @@
   class="wake-screen"
   class:leaving
   onclick={wake}
-  aria-label="Press the PS button on your controller"
+  aria-label="Press the {prompts.guideName} on your controller"
 >
   {#if deck.windowRevealed}
     <!-- Launch: the wave intro, or with reduced effects a fade up from black -->
@@ -85,7 +86,7 @@
     <!-- Wake medallion and prompt -->
     <!-- Hidden while the intro plays over the shared backdrop; fades in as the intro dissolves. -->
     <div class="wake-prompt-stage" class:is-waiting={deck.effectsMode === "full" && !introDissolving && !introDone}>
-      <span class="wake-copy">Press the PS button on your controller.</span>
+      <span class="wake-copy">Press the {prompts.guideName} on your controller.</span>
       <span class="signal" aria-hidden="true">
         <span class="halo"></span>
         <span class="ripple first"></span>
@@ -171,7 +172,7 @@
     left: 0;
     width: 100%;
     text-align: center;
-    font-size: 30px;
+    font-size: calc(30px * var(--text-scale, 1));
     font-weight: 300;
     letter-spacing: 0.01em;
     color: #eeeef1;
@@ -280,8 +281,7 @@
     55% { opacity: .12; }
   }
 
-  @media (prefers-reduced-motion: reduce) {
-    .halo, .ripple { display: none; }
-    .medallion { animation: none; }
-  }
+  :global(.console-screen:not([data-effects="full"])) .halo,
+  :global(.console-screen:not([data-effects="full"])) .ripple { display: none; }
+  :global(.console-screen:not([data-effects="full"])) .medallion { animation: none; }
 </style>

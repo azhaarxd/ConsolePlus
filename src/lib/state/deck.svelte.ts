@@ -4,6 +4,7 @@
 
 import {
   IS_MOCK,
+  about_system,
   desktop_apps,
   launch_desktop_app,
   app_boxes,
@@ -54,6 +55,7 @@ import { tick } from "svelte";
 import { exploreStories, type ExploreStory } from "../explore";
 import { focusManager } from "../focus.svelte";
 import { controllerState, setBackendController, setInputSuspended } from "../input.svelte";
+import { familyFromGamepadId, type PromptFamily } from "../prompts.svelte";
 import {
   playBack,
   playControlCenter,
@@ -64,6 +66,7 @@ import {
   playTab,
   setAudioSuspended,
   setHomeMusicEnabled,
+  setLightweightAudio,
   setSoundVolume,
 } from "../sound";
 import { HOME_INTRO_SWEEP_AT_SECONDS } from "../homeIntroTiming";
@@ -427,6 +430,25 @@ class ConsolePlusStore {
       Boolean(this.systemStatus.controller?.connected) ||
       controllerState.gamepadId !== null
   );
+  /** The pad prompts were last drawn for, kept while no pad is connected. */
+  private lastFamily = $state<PromptFamily>(loadLocalJson<PromptFamily>("consoleplus.lastFamily", "playstation"));
+  /** Whose button labels prompts show: Settings, else the connected pad, else the last one. */
+  promptFamily = $derived.by<PromptFamily>(() => {
+    const chosen = this.settings.buttonPrompts;
+    if (chosen && chosen !== "auto") return chosen;
+    const pad = this.systemStatus.controller;
+    if (pad?.connected && pad.family) return pad.family;
+    return familyFromGamepadId(controllerState.gamepadId) ?? this.lastFamily;
+  });
+  /** The right face button confirms: chosen in Settings, or automatically on Nintendo pads. */
+  confirmEast = $derived(
+    this.settings.confirmButton === "east" ||
+      ((this.settings.confirmButton ?? "auto") === "auto" && this.promptFamily === "nintendo")
+  );
+  /** The system's reduced-motion preference, followed live. */
+  private systemReducedMotion = $state(
+    typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  );
   keyboardLaunch = $state(false);
   showControllerNotice = $state(false);
   private noticeTimer: ReturnType<typeof setTimeout> | undefined;
@@ -460,7 +482,8 @@ class ConsolePlusStore {
   // Settings deep-link
   settingsInitialSection = $state<
     | "users" | "system" | "games" | "appearance" | "theme" | "network" | "integrations" | "controller" | "apps" | "displays"
-    | "modes" | "bluetooth" | "notifications" | "input" | "defaults" | "power" | "datetime" | "storage" | null
+    | "modes" | "bluetooth" | "notifications" | "input" | "defaults" | "power" | "datetime" | "storage"
+    | "accessibility" | null
   >(null);
   settingsEditGameId = $state<string | null>(null);
 
@@ -802,6 +825,7 @@ class ConsolePlusStore {
   applySettingsSideEffects(s: Settings): void {
     setSoundVolume(s.soundVolume);
     setHomeMusicEnabled(s.homeMusic !== false);
+    setLightweightAudio(Boolean(s.lightweight));
     if (typeof document !== "undefined") {
       const root = document.documentElement.style;
       root.setProperty("--accent", s.accentColor);
@@ -809,6 +833,28 @@ class ConsolePlusStore {
       if (channels) root.setProperty("--accent-rgb", channels);
       else root.removeProperty("--accent-rgb");
     }
+  }
+
+  /** Once per computer: point out lightweight mode where it helps (8 GB of memory or less,
+   *  or only integrated graphics). */
+  async suggestLightweight(): Promise<void> {
+    if (this.settings.lightweight || loadLocalJson("consoleplus.lightweightSuggested", false)) return;
+    let about: Awaited<ReturnType<typeof about_system>>;
+    try {
+      about = await about_system();
+    } catch {
+      return;
+    }
+    const smallMemory = about.memoryBytes > 0 && about.memoryBytes <= 8 * 1024 ** 3;
+    const integratedOnly = about.gpus.length > 0
+      && !about.gpus.some((gpu) => /nvidia|geforce|quadro|radeon (rx|pro)|\barc\b/i.test(gpu));
+    if (!smallMemory && !integratedOnly) return;
+    saveLocalJson("consoleplus.lightweightSuggested", true);
+    this.pushToast({
+      kind: "info",
+      title: "Lightweight mode can make Console+ smoother here",
+      subtitle: `${smallMemory ? "This computer has 8 GB of memory or less." : "This computer has integrated graphics."} Turn it on in Settings > Modes.`,
+    });
   }
 
   setOnlineStatus(status: OnlinePresence): void {
@@ -893,11 +939,34 @@ class ConsolePlusStore {
     focusManager.setBaseScope("profile", `profile-${PROFILES[0].id}`);
   }
 
+  /** The one answer to "how much motion": lightweight mode, then the setting, then the system. */
   get effectsMode(): "full" | "reduced" | "off" {
+    if (this.settings.lightweight) return "off";
     const preference = this.settings.effects;
     if (preference && preference !== "system") return preference;
-    return typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches
-      ? "reduced" : "full";
+    return this.systemReducedMotion ? "reduced" : "full";
+  }
+
+  /** Follows the system's reduced-motion preference and remembers the last pad's family. */
+  watchPreferences(): () => void {
+    const media = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const update = () => { this.systemReducedMotion = media.matches; };
+    update();
+    media.addEventListener("change", update);
+    const stopFamily = $effect.root(() => {
+      $effect(() => {
+        const pad = this.systemStatus.controller;
+        const family = pad?.connected && pad.family ? pad.family : familyFromGamepadId(controllerState.gamepadId);
+        if (family && family !== this.lastFamily) {
+          this.lastFamily = family;
+          saveLocalJson("consoleplus.lastFamily", family);
+        }
+      });
+    });
+    return () => {
+      media.removeEventListener("change", update);
+      stopFamily();
+    };
   }
 
   selectProfile(profile: UserProfile): void {
@@ -912,6 +981,7 @@ class ConsolePlusStore {
     this.focusedGameId = this.orderedGames[0]?.id ?? "";
     this.focusedRibbonId = "sys-explore";
     this.exploreStory = 0;
+    setTimeout(() => void this.suggestLightweight(), 6000);
 
     const fullIntro = this.effectsMode === "full";
     this.homeIntroPhase = fullIntro ? "pre" : "ready";
