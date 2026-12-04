@@ -116,12 +116,12 @@
   }
 
   .sheet-top h2 {
-    font-size: 26px;
+    font-size: calc(26px * var(--text-scale, 1));
     font-weight: 300;
   }
 
   .sheet-top span {
-    font-size: 14px;
+    font-size: calc(14px * var(--text-scale, 1));
     color: var(--text-secondary);
   }
 
@@ -138,7 +138,7 @@
     align-items: center;
     justify-content: space-between;
     gap: 24px;
-    font-size: 14px;
+    font-size: calc(14px * var(--text-scale, 1));
   }
 
   .kv-row span {
@@ -156,7 +156,7 @@
   }
 
   .kv-row code {
-    font-size: 12.5px;
+    font-size: calc(12.5px * var(--text-scale, 1));
     color: rgb(var(--fg-rgb) / 0.86);
   }
 
@@ -170,7 +170,7 @@
     height: 46px;
     border-radius: var(--radius-pill);
     background: var(--bg-pill-focus);
-    font-size: 15px;
+    font-size: calc(15px * var(--text-scale, 1));
     font-weight: 600;
     cursor: pointer;
   }

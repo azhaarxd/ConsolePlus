@@ -267,13 +267,13 @@
   }
 
   .hub-chip-text strong {
-    font-size: 18px;
+    font-size: calc(18px * var(--text-scale, 1));
     font-weight: 500;
     color: var(--fg);
   }
 
   .hub-chip-text span {
-    font-size: 12.5px;
+    font-size: calc(12.5px * var(--text-scale, 1));
     font-weight: 300;
     color: var(--text-secondary);
   }
@@ -364,13 +364,13 @@
   }
 
   .card-meta {
-    font-size: 12px;
+    font-size: calc(12px * var(--text-scale, 1));
     font-weight: 300;
     color: var(--text-secondary);
   }
 
   .card-caption {
-    font-size: 15.5px;
+    font-size: calc(15.5px * var(--text-scale, 1));
     font-weight: 500;
     color: var(--fg);
     white-space: nowrap;
@@ -379,7 +379,7 @@
   }
 
   .card-big-stat {
-    font-size: 30px;
+    font-size: calc(30px * var(--text-scale, 1));
     font-weight: 300;
     color: var(--fg);
     font-variant-numeric: tabular-nums;

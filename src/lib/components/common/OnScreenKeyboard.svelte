@@ -130,7 +130,7 @@
     border-radius: 8px;
     background: rgb(var(--fg-rgb) / 0.07);
     color: var(--text-primary);
-    font-size: 17px;
+    font-size: calc(17px * var(--text-scale, 1));
     display: flex;
     align-items: center;
     justify-content: center;
@@ -148,7 +148,7 @@
     gap: 8px;
   }
   .action {
-    font-size: 14px;
+    font-size: calc(14px * var(--text-scale, 1));
   }
   .action.is-on {
     background: rgb(var(--fg-rgb) / 0.24);

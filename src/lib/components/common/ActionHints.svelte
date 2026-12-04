@@ -54,7 +54,7 @@
   }
 
   .hint-label {
-    font-size: 14px;
+    font-size: calc(14px * var(--text-scale, 1));
     font-weight: 300;
     letter-spacing: 0.01em;
     color: rgba(241, 245, 249, 0.84);

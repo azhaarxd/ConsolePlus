@@ -1079,7 +1079,7 @@
   }
 
   .cc-clock {
-    font-size: 31px;
+    font-size: calc(31px * var(--text-scale, 1));
     font-weight: 300;
     color: rgb(var(--fg-rgb) / 0.94);
     font-variant-numeric: tabular-nums;
@@ -1148,7 +1148,7 @@
     left: 24px;
     top: 22px;
     z-index: 2;
-    font-size: 16px;
+    font-size: calc(16px * var(--text-scale, 1));
     font-weight: 600;
     letter-spacing: 0.14em;
     color: rgb(var(--fg-rgb) / 0.82);
@@ -1170,7 +1170,7 @@
   }
 
   .pcard-tag-inline {
-    font-size: 10.5px;
+    font-size: calc(10.5px * var(--text-scale, 1));
     font-weight: 600;
     letter-spacing: 0.14em;
     color: var(--text-muted);
@@ -1191,7 +1191,7 @@
   }
 
   .pcard-body strong {
-    font-size: 25px;
+    font-size: calc(25px * var(--text-scale, 1));
     font-weight: 500;
     color: var(--fg);
     white-space: nowrap;
@@ -1200,7 +1200,7 @@
   }
 
   .pcard-body p {
-    font-size: 20px;
+    font-size: calc(20px * var(--text-scale, 1));
     font-weight: 300;
     color: var(--text-secondary);
   }
@@ -1217,7 +1217,7 @@
     height: 40px;
     border-radius: var(--radius-pill);
     background: rgb(var(--fg-rgb) / 0.1);
-    font-size: 13.5px;
+    font-size: calc(13.5px * var(--text-scale, 1));
     font-weight: 500;
     color: var(--fg);
     display: inline-flex;
@@ -1272,7 +1272,7 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    font-size: 13.5px;
+    font-size: calc(13.5px * var(--text-scale, 1));
   }
 
   .tel-row span {
@@ -1281,7 +1281,7 @@
   }
 
   .tel-row strong {
-    font-size: 13.5px;
+    font-size: calc(13.5px * var(--text-scale, 1));
     font-weight: 500;
   }
 
@@ -1317,12 +1317,12 @@
   }
 
   .sheet-head h3 {
-    font-size: 28px;
+    font-size: calc(28px * var(--text-scale, 1));
     font-weight: 400;
   }
 
   .sheet-back {
-    font-size: 13px;
+    font-size: calc(13px * var(--text-scale, 1));
     color: var(--text-muted);
     cursor: pointer;
   }
@@ -1342,19 +1342,19 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    font-size: 16px;
+    font-size: calc(16px * var(--text-scale, 1));
     font-weight: 600;
     flex-shrink: 0;
   }
 
   .profile-sheet-head strong {
     display: block;
-    font-size: 16px;
+    font-size: calc(16px * var(--text-scale, 1));
     font-weight: 500;
   }
 
   .profile-sheet-head span {
-    font-size: 12.5px;
+    font-size: calc(12.5px * var(--text-scale, 1));
     color: var(--text-secondary);
   }
 
@@ -1417,7 +1417,7 @@
   }
 
   .sw-copy strong {
-    font-size: 14.5px;
+    font-size: calc(14.5px * var(--text-scale, 1));
     font-weight: 500;
     color: var(--fg);
     white-space: nowrap;
@@ -1426,7 +1426,7 @@
   }
 
   .sw-copy span {
-    font-size: 12px;
+    font-size: calc(12px * var(--text-scale, 1));
     color: var(--text-secondary);
   }
 
@@ -1446,7 +1446,7 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    font-size: 14px;
+    font-size: calc(14px * var(--text-scale, 1));
   }
 
   .bar-track {
@@ -1477,7 +1477,7 @@
     padding: 11px 14px;
     border-radius: 10px;
     background: rgb(var(--fg-rgb) / 0.06);
-    font-size: 14.5px;
+    font-size: calc(14.5px * var(--text-scale, 1));
     font-weight: 400;
     color: var(--fg);
     cursor: pointer;
@@ -1493,7 +1493,7 @@
     gap: 3px;
   }
   .mode-row strong { font-weight: 400; }
-  .mode-row span { font-size: 12.5px; font-weight: 300; color: var(--text-muted); }
+  .mode-row span { font-size: calc(12.5px * var(--text-scale, 1)); font-weight: 300; color: var(--text-muted); }
   .mode-row.is-current strong { color: var(--accent); }
 
   .sheet-notif-item {
@@ -1510,7 +1510,7 @@
 
   .sheet-notif-item span {
     display: block;
-    font-size: 12px;
+    font-size: calc(12px * var(--text-scale, 1));
     color: var(--text-secondary);
   }
 
@@ -1561,14 +1561,14 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    font-size: 12px;
+    font-size: calc(12px * var(--text-scale, 1));
     font-weight: 600;
     color: var(--fg);
   }
 
   .dock-active-caption {
     height: 20px;
-    font-size: 15px;
+    font-size: calc(15px * var(--text-scale, 1));
     font-weight: 300;
     letter-spacing: 0.01em;
     color: rgb(var(--fg-rgb) / 0.92);

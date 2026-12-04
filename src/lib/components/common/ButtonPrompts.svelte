@@ -73,7 +73,7 @@
     display: flex;
     align-items: center;
     gap: 7px;
-    font-size: 13px;
+    font-size: calc(13px * var(--text-scale, 1));
     font-weight: 500;
     letter-spacing: 0.01em;
     color: rgba(241, 245, 249, 0.88);

@@ -139,19 +139,19 @@
   }
 
   .toast-title {
-    font-size: 14.5px;
+    font-size: calc(14.5px * var(--text-scale, 1));
     font-weight: 500;
     color: var(--fg);
   }
 
   .toast-sub {
-    font-size: 12.5px;
+    font-size: calc(12.5px * var(--text-scale, 1));
     font-weight: 300;
     color: var(--text-secondary);
   }
 
   .toast-close {
-    font-size: 12px;
+    font-size: calc(12px * var(--text-scale, 1));
     color: var(--text-muted);
     cursor: pointer;
     padding: 4px;
@@ -171,7 +171,7 @@
     align-items: center;
     justify-content: center;
     gap: 7px;
-    font-size: 12.5px;
+    font-size: calc(12.5px * var(--text-scale, 1));
     font-weight: 500;
     color: var(--fg);
     cursor: pointer;

@@ -143,13 +143,13 @@
   }
 
   .drive-copy strong {
-    font-size: 30px;
+    font-size: calc(30px * var(--text-scale, 1));
     font-weight: 400;
   }
 
   .drive-copy span {
     white-space: nowrap;
-    font-size: 21px;
+    font-size: calc(21px * var(--text-scale, 1));
     font-weight: 300;
     color: rgba(230, 236, 248, 0.72);
   }

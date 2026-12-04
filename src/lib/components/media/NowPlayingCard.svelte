@@ -145,7 +145,7 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    font-size: 24px;
+    font-size: calc(24px * var(--text-scale, 1));
     color: var(--text-secondary);
   }
 
@@ -157,13 +157,13 @@
   }
 
   .kicker {
-    font-size: 12px;
+    font-size: calc(12px * var(--text-scale, 1));
     font-weight: 300;
     color: rgba(226, 232, 240, 0.62);
   }
 
   .track-title {
-    font-size: 18px;
+    font-size: calc(18px * var(--text-scale, 1));
     font-weight: 500;
     color: var(--fg);
     white-space: nowrap;
@@ -172,7 +172,7 @@
   }
 
   .track-artist {
-    font-size: 13.5px;
+    font-size: calc(13.5px * var(--text-scale, 1));
     font-weight: 300;
     color: var(--text-secondary);
     white-space: nowrap;

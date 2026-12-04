@@ -125,12 +125,12 @@
     color: var(--accent);
   }
   h2 {
-    font-size: 24px;
+    font-size: calc(24px * var(--text-scale, 1));
     font-weight: 400;
   }
   .head p {
     margin-top: 6px;
-    font-size: 16px;
+    font-size: calc(16px * var(--text-scale, 1));
     font-weight: 300;
     line-height: 1.45;
     color: var(--text-secondary);
@@ -139,7 +139,7 @@
     display: flex;
     flex-direction: column;
     gap: 8px;
-    font-size: 15px;
+    font-size: calc(15px * var(--text-scale, 1));
     color: var(--text-secondary);
   }
   .answer strong {
@@ -153,7 +153,7 @@
     border: 1px solid rgb(var(--fg-rgb) / 0.16);
     background: rgb(var(--shade-rgb) / 0.35);
     color: var(--text-primary);
-    font-size: 20px;
+    font-size: calc(20px * var(--text-scale, 1));
     letter-spacing: 0.08em;
   }
   input:read-only {
@@ -161,7 +161,7 @@
   }
   .status {
     min-height: 20px;
-    font-size: 15px;
+    font-size: calc(15px * var(--text-scale, 1));
     color: var(--text-secondary);
   }
   .status.is-error {
@@ -175,7 +175,7 @@
     opacity: 0.45;
   }
   .more {
-    font-size: 13px;
+    font-size: calc(13px * var(--text-scale, 1));
     color: var(--text-muted);
     text-align: right;
   }

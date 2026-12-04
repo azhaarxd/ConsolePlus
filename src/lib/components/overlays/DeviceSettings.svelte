@@ -231,7 +231,7 @@
   input { appearance: none; border: 1px solid #afcee64a; border-radius: .4rem; padding: .5rem; background: #0b1727; color: var(--fg); }
   .actions { display: flex; flex-wrap: wrap; gap: .5rem; }
   h3, p { margin: .2rem 0; }
-  h3 { margin-top: .6rem; font-size: 13.5px; font-weight: 300; color: var(--text-secondary); }
+  h3 { margin-top: .6rem; font-size: calc(13.5px * var(--text-scale, 1)); font-weight: 300; color: var(--text-secondary); }
   .ps-btn { justify-self: start; }
   .device-actions { display: flex; gap: 10px; padding: 0 0 6px 18px; }
 </style>
