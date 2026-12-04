@@ -190,7 +190,7 @@
     background: radial-gradient(
       circle,
       rgba(242, 196, 78, 0.14) 0%,
-      rgba(0, 112, 209, 0.08) 48%,
+      rgb(var(--accent-rgb) / 0.08) 48%,
       transparent 74%
     );
     pointer-events: none;
@@ -246,8 +246,8 @@
     align-items: center;
     gap: 16px;
     padding: 8px 16px;
-    border-radius: 999px;
-    background: rgba(255, 255, 255, 0.06);
+    border-radius: var(--radius-pill);
+    background: rgb(var(--fg-rgb) / 0.06);
     font-size: 14px;
     font-weight: 500;
     font-variant-numeric: tabular-nums;
@@ -285,7 +285,7 @@
     width: 100%;
     padding: 10px 12px;
     border-radius: 12px;
-    background: rgba(255, 255, 255, 0.04);
+    background: rgb(var(--fg-rgb) / 0.04);
     display: flex;
     align-items: center;
     gap: 12px;
@@ -295,7 +295,7 @@
 
   .t-game-row.is-active,
   .t-game-row:global([data-focused="true"]) {
-    background: rgba(255, 255, 255, 0.13);
+    background: rgb(var(--fg-rgb) / 0.13);
   }
 
   .t-thumb {
@@ -339,15 +339,15 @@
   .t-bar {
     flex: 1;
     height: 5px;
-    border-radius: 999px;
-    background: rgba(255, 255, 255, 0.14);
+    border-radius: var(--radius-pill);
+    background: rgb(var(--fg-rgb) / 0.14);
     overflow: hidden;
   }
 
   .t-fill {
     width: 100%;
     height: 100%;
-    background: var(--ps-blue);
+    background: var(--accent);
     transform-origin: left center;
   }
 
@@ -360,7 +360,7 @@
   .selected-banner {
     padding: 16px 20px;
     border-radius: 14px;
-    background: rgba(255, 255, 255, 0.06);
+    background: rgb(var(--fg-rgb) / 0.06);
     border: 1px solid var(--border-subtle);
     display: flex;
     align-items: center;
@@ -397,8 +397,8 @@
     width: 100%;
     padding: 14px 18px;
     border-radius: 12px;
-    background: rgba(255, 255, 255, 0.05);
-    border: 1px solid rgba(255, 255, 255, 0.06);
+    background: rgb(var(--fg-rgb) / 0.05);
+    border: 1px solid rgb(var(--fg-rgb) / 0.06);
     display: flex;
     align-items: center;
     gap: 16px;
@@ -407,7 +407,7 @@
   }
 
   .trophy-entry:global([data-focused="true"]) {
-    background: rgba(255, 255, 255, 0.14);
+    background: rgb(var(--fg-rgb) / 0.14);
   }
 
   .trophy-entry.is-locked {
@@ -418,7 +418,7 @@
     width: 46px;
     height: 46px;
     border-radius: 12px;
-    background: rgba(255, 255, 255, 0.07);
+    background: rgb(var(--fg-rgb) / 0.07);
     color: var(--cup-color);
     display: flex;
     align-items: center;

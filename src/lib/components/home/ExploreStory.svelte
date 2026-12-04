@@ -36,7 +36,7 @@
   h1 { margin: 20px 0; font-size: 65px; font-weight: 300; }
   .body { line-height: 1.55; }
   .actions { display: flex; gap: 16px; margin-top: 35px; }
-  button { border-radius: 40px; background: #33353ee6; color: white; padding: 12px 36px; font-size: 24px; cursor: pointer; }
+  button { border-radius: 40px; background: #33353ee6; color: var(--fg); padding: 12px 36px; font-size: 24px; cursor: pointer; }
   button:global([data-focused="true"]) { background: #eeeef1; color: #15151b; outline: 2px solid #bbb; outline-offset: 3px; }
   @keyframes enter { from { opacity: 0; } }
 </style>

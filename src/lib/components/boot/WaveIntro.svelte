@@ -60,7 +60,7 @@
     display: block;
     width: 150px;
     height: 150px;
-    color: #ffffff;
+    color: var(--fg);
     filter: drop-shadow(0 0 22px rgba(140, 190, 255, 0.55)) drop-shadow(0 0 60px rgba(60, 120, 255, 0.35));
     animation: brand-logo 2300ms cubic-bezier(0.22, 1, 0.36, 1) 3200ms forwards;
   }

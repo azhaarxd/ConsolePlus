@@ -175,7 +175,7 @@
     font-weight: 300;
     letter-spacing: 0.01em;
     color: #eeeef1;
-    text-shadow: 0 2px 18px rgba(0, 0, 0, 0.55);
+    text-shadow: 0 2px 18px rgb(var(--shade-rgb) / 0.55);
   }
 
   .signal {
@@ -205,7 +205,7 @@
     place-items: center;
     background: #fdfdfd;
     box-shadow:
-      0 0 26px rgba(255, 255, 255, 0.45),
+      0 0 26px rgb(var(--fg-rgb) / 0.45),
       0 0 60px rgba(130, 195, 255, 0.24);
     animation: face var(--period) linear infinite;
   }

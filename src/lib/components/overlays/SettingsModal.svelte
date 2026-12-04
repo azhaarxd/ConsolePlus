@@ -10,6 +10,9 @@
   import type { ControllerButton, Game, WakeTheme } from "../../types";
   import ActionHints from "../common/ActionHints.svelte";
   import ButtonGlyph from "../common/ButtonGlyph.svelte";
+  import ChoiceRow from "../common/ChoiceRow.svelte";
+  import Slider from "../common/Slider.svelte";
+  import Toggle from "../common/Toggle.svelte";
   import ControllerBlueprint from "../common/ControllerBlueprint.svelte";
   import ProfileAvatar from "../common/ProfileAvatar.svelte";
 
@@ -968,101 +971,41 @@
           >
             ‹ Categories
           </button>
-          <button class="option-row ps-focus" use:focusable={{
-            id: "effects-mode", scope: "settings", zone: "settings-content", row: 10, col: 0,
-            onSelect: cycleEffects,
-          }}>Visual effects · {deck.settings.effects ?? "system"}</button>
-          <DeviceSettings kind="audio" startRow={11} />
+          <!-- Rows follow the layout; the device list's length varies, so the rows after it
+               start at 200 (focus moves to the nearest higher row, so gaps are fine). -->
+          <ChoiceRow
+            label="Visual effects"
+            value={deck.settings.effects ?? "system"}
+            onselect={cycleEffects}
+            focus={{ id: "effects-mode", scope: "settings", zone: "settings-content", row: 1, col: 0 }}
+          />
+          <DeviceSettings kind="audio" startRow={2} />
 
-          <button
-            class="option-row ps-focus"
-            style="--focus-radius: 12px"
-            use:focusable={{
-              id: "set-sound-vol",
-              scope: "settings",
-              zone: "settings-content",
-              row: 1,
-              col: 0,
-              onLeft: () => {
-                const v = Math.max(0, deck.settings.soundVolume - 5);
-                deck.updateSettings({ soundVolume: v });
-                playMove();
-                return true;
-              },
-              onRight: () => {
-                const v = Math.min(100, deck.settings.soundVolume + 5);
-                deck.updateSettings({ soundVolume: v });
-                playMove();
-                return true;
-              },
-              onSelect: () => {
-                const v = deck.settings.soundVolume === 0 ? 75 : 0;
-                deck.updateSettings({ soundVolume: v });
-                playSelect();
-              },
-            }}
-          >
-            <div class="row-between">
-              <span>System Sound Effects Volume (◀ / ▶)</span>
-              <strong>{deck.settings.soundVolume}%</strong>
-            </div>
-            <div class="vol-bar">
-              <div class="vol-fill" style="transform: scaleX({deck.settings.soundVolume / 100})"></div>
-            </div>
-          </button>
-
-          <button
-            class="option-row ps-focus"
-            style="--focus-radius: 12px"
-            use:focusable={{
-              id: "set-home-music",
-              scope: "settings",
-              zone: "settings-content",
-              row: 2,
-              col: 0,
-              onSelect: () => {
-                playSelect();
-                deck.updateSettings({
-                  homeMusic: !deck.settings.homeMusic,
-                });
-              },
-            }}
-          >
-            <div class="row-between">
-              <span>Home Screen & Game Hub Music</span>
-              <strong>{deck.settings.homeMusic ? "On" : "Off"}</strong>
-            </div>
-          </button>
-
-          <button
-            class="option-row ps-focus"
-            style="--focus-radius: 12px"
-            use:focusable={{
-              id: "set-fullscreen",
-              scope: "settings",
-              zone: "settings-content",
-              row: 3,
-              col: 0,
-              onSelect: () => {
-                playSelect();
-                deck.updateSettings({
-                  startFullscreen: !deck.settings.startFullscreen,
-                });
-              },
-            }}
-          >
-            <div class="row-between">
-              <span>Start Console+ in Fullscreen</span>
-              <strong>{deck.settings.startFullscreen ? "On" : "Off"}</strong>
-            </div>
-          </button>
-
-          <button class="option-row ps-focus" use:focusable={{
-            id: "set-welcome", scope: "settings", zone: "settings-content", row: 4,
-            onSelect: () => { playSelect(); deck.setWelcomeOnHome(!deck.showWelcomeOnHome); }
-          }}>
-            <div class="row-between"><span>Show Welcome on Games Home</span><strong>{deck.showWelcomeOnHome ? "On" : "Off"}</strong></div>
-          </button>
+          <Slider
+            label="System Sound Effects Volume (◀ / ▶)"
+            value={deck.settings.soundVolume}
+            onchange={(soundVolume) => deck.updateSettings({ soundVolume })}
+            onselect={() => deck.updateSettings({ soundVolume: deck.settings.soundVolume === 0 ? 75 : 0 })}
+            focus={{ id: "set-sound-vol", scope: "settings", zone: "settings-content", row: 200, col: 0 }}
+          />
+          <Toggle
+            label="Home Screen & Game Hub Music"
+            checked={deck.settings.homeMusic}
+            onchange={(homeMusic) => deck.updateSettings({ homeMusic })}
+            focus={{ id: "set-home-music", scope: "settings", zone: "settings-content", row: 201, col: 0 }}
+          />
+          <Toggle
+            label="Start Console+ in Fullscreen"
+            checked={deck.settings.startFullscreen}
+            onchange={(startFullscreen) => deck.updateSettings({ startFullscreen })}
+            focus={{ id: "set-fullscreen", scope: "settings", zone: "settings-content", row: 202, col: 0 }}
+          />
+          <Toggle
+            label="Show Welcome on Games Home"
+            checked={deck.showWelcomeOnHome}
+            onchange={(show) => deck.setWelcomeOnHome(show)}
+            focus={{ id: "set-welcome", scope: "settings", zone: "settings-content", row: 203, col: 0 }}
+          />
 
           <span class="sub-kicker">System Accent Color</span>
           <div class="swatches-grid">
@@ -1075,7 +1018,7 @@
                   id: `swatch-${idx}`,
                   scope: "settings",
                   zone: "settings-content",
-                  row: 5 + Math.floor(idx / 4),
+                  row: 204 + Math.floor(idx / 4),
                   col: idx % 4,
                   onSelect: () => {
                     playSelect();
@@ -1398,13 +1341,13 @@
     font-size: 46px;
     font-weight: 300;
     letter-spacing: -0.01em;
-    color: #ffffff;
+    color: var(--fg);
   }
 
   .clock {
     font-size: 22px;
     font-weight: 300;
-    color: rgba(255, 255, 255, 0.92);
+    color: rgb(var(--fg-rgb) / 0.92);
     font-variant-numeric: tabular-nums;
   }
 
@@ -1435,12 +1378,12 @@
     display: flex;
     align-items: center;
     gap: 18px;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+    border-bottom: 1px solid rgb(var(--fg-rgb) / 0.05);
     cursor: pointer;
   }
 
   .category-row:global([data-focused="true"]) {
-    background: rgba(255, 255, 255, 0.09);
+    background: rgb(var(--fg-rgb) / 0.09);
   }
 
   .cat-icon {
@@ -1464,7 +1407,7 @@
   .cat-copy strong {
     font-size: 29px;
     font-weight: 400;
-    color: #ffffff;
+    color: var(--fg);
   }
 
 
@@ -1472,7 +1415,7 @@
   .chevron {
     font-size: 22px;
     font-weight: 300;
-    color: rgba(255, 255, 255, 0.45);
+    color: rgb(var(--fg-rgb) / 0.45);
   }
 
   .subpage-stage {
@@ -1521,7 +1464,7 @@
     text-align: left;
     padding: 10px 12px;
     border-radius: 10px;
-    background: rgba(255, 255, 255, 0.04);
+    background: rgb(var(--fg-rgb) / 0.04);
     display: flex;
     align-items: center;
     gap: 12px;
@@ -1529,7 +1472,7 @@
   }
 
   .game-item.is-selected {
-    background: rgba(255, 255, 255, 0.14);
+    background: rgb(var(--fg-rgb) / 0.14);
   }
 
   .thumb {
@@ -1568,8 +1511,8 @@
   .input-row {
     padding: 11px 14px;
     border-radius: 10px;
-    background: rgba(255, 255, 255, 0.05);
-    border: 1px solid rgba(255, 255, 255, 0.08);
+    background: rgb(var(--fg-rgb) / 0.05);
+    border: 1px solid rgb(var(--fg-rgb) / 0.08);
     display: flex;
     flex-direction: column;
     gap: 5px;
@@ -1589,7 +1532,7 @@
 
   .input-row input {
     font-size: 14px;
-    color: #ffffff;
+    color: var(--fg);
     width: 100%;
   }
 
@@ -1597,26 +1540,6 @@
     display: flex;
     flex-wrap: wrap;
     gap: 10px;
-  }
-
-  .ps-btn {
-    height: 40px;
-    padding: 0 20px;
-    border-radius: 999px;
-    background: rgba(255, 255, 255, 0.1);
-    font-size: 13.5px;
-    font-weight: 500;
-    color: #ffffff;
-    cursor: pointer;
-  }
-
-  .ps-btn.is-primary {
-    background: rgba(255, 255, 255, 0.22);
-  }
-
-  .ps-btn.is-danger {
-    background: rgba(255, 77, 79, 0.22);
-    color: #ff9a9c;
   }
 
   .placeholder-pane {
@@ -1644,7 +1567,7 @@
     flex-wrap: wrap;
     padding: 14px;
     border-radius: 12px;
-    background: rgba(255, 255, 255, .05);
+    background: rgb(var(--fg-rgb) / .05);
   }
 
   .profile-photo-preview {
@@ -1697,7 +1620,7 @@
   .info-card {
     padding: 18px 22px;
     border-radius: 14px;
-    background: rgba(255, 255, 255, 0.05);
+    background: rgb(var(--fg-rgb) / 0.05);
     border: 1px solid var(--border-subtle);
     display: flex;
     flex-direction: column;
@@ -1709,7 +1632,7 @@
     text-align: left;
     padding: 16px 20px;
     border-radius: 12px;
-    background: rgba(255, 255, 255, 0.05);
+    background: rgb(var(--fg-rgb) / 0.05);
     display: flex;
     flex-direction: column;
     gap: 12px;
@@ -1722,21 +1645,6 @@
     justify-content: space-between;
     font-size: 15.5px;
     font-weight: 300;
-  }
-
-  .vol-bar {
-    width: 100%;
-    height: 5px;
-    border-radius: 999px;
-    background: rgba(255, 255, 255, 0.14);
-    overflow: hidden;
-  }
-
-  .vol-fill {
-    width: 100%;
-    height: 100%;
-    background: #ffffff;
-    transform-origin: left center;
   }
 
   .sub-kicker {
@@ -1755,7 +1663,7 @@
   .swatch-pill {
     padding: 12px 14px;
     border-radius: 12px;
-    background: rgba(255, 255, 255, 0.05);
+    background: rgb(var(--fg-rgb) / 0.05);
     display: flex;
     align-items: center;
     gap: 10px;
@@ -1764,7 +1672,7 @@
   }
 
   .swatch-pill.is-active {
-    background: rgba(255, 255, 255, 0.18);
+    background: rgb(var(--fg-rgb) / 0.18);
   }
 
   .dot {
@@ -1800,9 +1708,9 @@
     position: relative;
     min-width: 0;
     padding: 8px;
-    border: 1px solid rgba(255, 255, 255, .09);
+    border: 1px solid rgb(var(--fg-rgb) / .09);
     border-radius: 14px;
-    background: rgba(255, 255, 255, .045);
+    background: rgb(var(--fg-rgb) / .045);
     display: flex;
     flex-direction: column;
     gap: 10px;
@@ -1811,8 +1719,8 @@
   }
 
   .theme-card.is-active {
-    border-color: rgba(255, 255, 255, .72);
-    background: rgba(255, 255, 255, .12);
+    border-color: rgb(var(--fg-rgb) / .72);
+    background: rgb(var(--fg-rgb) / .12);
   }
 
   .theme-preview {
@@ -1883,7 +1791,7 @@
     display: grid;
     place-items: center;
     border-radius: 50%;
-    background: rgba(255, 255, 255, .92);
+    background: rgb(var(--fg-rgb) / .92);
     color: #141820;
     font-size: 13px;
   }
@@ -1897,10 +1805,10 @@
 
   .ctrl-badge {
     padding: 6px 14px;
-    border-radius: 999px;
-    background: rgba(255, 255, 255, 0.08);
+    border-radius: var(--radius-pill);
+    background: rgb(var(--fg-rgb) / 0.08);
     font-size: 13px;
-    color: #ffffff;
+    color: var(--fg);
   }
 
   .sticks-grid {
@@ -1912,7 +1820,7 @@
   .stick-card {
     padding: 16px;
     border-radius: 14px;
-    background: rgba(255, 255, 255, 0.04);
+    background: rgb(var(--fg-rgb) / 0.04);
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -1930,7 +1838,7 @@
     width: 78px;
     height: 78px;
     border-radius: 50%;
-    border: 1.5px solid rgba(255, 255, 255, 0.22);
+    border: 1.5px solid rgb(var(--fg-rgb) / 0.22);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -1940,7 +1848,7 @@
     width: 14px;
     height: 14px;
     border-radius: 50%;
-    background: #ffffff;
+    background: var(--fg);
     will-change: transform;
   }
 
@@ -1953,7 +1861,7 @@
   .btn-cell {
     padding: 11px 12px;
     border-radius: 10px;
-    background: rgba(255, 255, 255, 0.04);
+    background: rgb(var(--fg-rgb) / 0.04);
     display: flex;
     align-items: center;
     gap: 9px;
@@ -1963,8 +1871,8 @@
   }
 
   .btn-cell.is-pressed {
-    background: rgba(255, 255, 255, 0.22);
-    color: #ffffff;
+    background: rgb(var(--fg-rgb) / 0.22);
+    color: var(--fg);
     transform: scale3d(1.04, 1.04, 1);
   }
 

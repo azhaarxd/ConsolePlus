@@ -34,6 +34,9 @@ pub fn run(app: AppHandle) {
 
 fn input_loop(app: &AppHandle) -> Result<(), String> {
     sdl2::hint::set("SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS", "1");
+    // SDL otherwise turns SIGINT and SIGTERM into a quit event that nothing here acts on,
+    // so `pkill consoleplus` and logging out could not stop Console+.
+    sdl2::hint::set("SDL_NO_SIGNAL_HANDLERS", "1");
     let context = sdl2::init()?;
     let subsystem = context.game_controller()?;
     let mut events = context.event_pump()?;

@@ -88,7 +88,7 @@
   .cover { position: absolute; inset: 0; overflow: hidden; display: grid; place-items: center; border-radius: inherit; background: #1d2430; }
   .cover.system { background: linear-gradient(126deg,#151922db,#090c13e8); }
   .cover img { display: block; width: 100%; height: 100%; object-fit: cover; }
-  .hdd-badge { position: absolute; right: 8px; bottom: 8px; width: 26px; height: 26px; padding: 4px; border-radius: 7px; background: rgba(10, 14, 22, 0.78); border: 1px solid rgba(255, 255, 255, 0.22); color: #eef2ff; display: grid; place-items: center; backdrop-filter: blur(6px); pointer-events: none; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45); }
+  .hdd-badge { position: absolute; right: 8px; bottom: 8px; width: 26px; height: 26px; padding: 4px; border-radius: 7px; background: rgba(10, 14, 22, 0.78); border: 1px solid rgb(var(--fg-rgb) / 0.22); color: #eef2ff; display: grid; place-items: center; backdrop-filter: blur(6px); pointer-events: none; box-shadow: 0 2px 8px rgb(var(--shade-rgb) / 0.45); }
   .hdd-badge svg { width: 100%; height: 100%; }
   .initial { font-size: 42px; font-weight: 300; }
   .explore-icon { width: 53%; height: 53%; }

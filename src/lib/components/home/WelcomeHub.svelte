@@ -245,7 +245,7 @@
     font-size: 38px;
     font-weight: 300;
     letter-spacing: -0.015em;
-    color: #ffffff;
+    color: var(--fg);
   }
 
   .greeting p {
@@ -258,7 +258,7 @@
   .wp-pill {
     height: 42px;
     padding: 0 18px;
-    border-radius: 999px;
+    border-radius: var(--radius-pill);
     background: var(--bg-pill-rest);
     border: 1px solid var(--border-subtle);
     backdrop-filter: blur(20px);
@@ -267,7 +267,7 @@
     gap: 9px;
     font-size: 13.5px;
     font-weight: 500;
-    color: #ffffff;
+    color: var(--fg);
     cursor: pointer;
   }
 
@@ -289,7 +289,7 @@
     background: var(--bg-card);
     border: 1px solid var(--border-subtle);
     backdrop-filter: blur(26px);
-    box-shadow: 0 20px 44px rgba(0, 0, 0, 0.52);
+    box-shadow: 0 20px 44px rgb(var(--shade-rgb) / 0.52);
     display: flex;
     flex-direction: column;
     justify-content: space-between;
@@ -347,7 +347,7 @@
 
   .lvl-pill {
     padding: 2px 9px;
-    border-radius: 999px;
+    border-radius: var(--radius-pill);
     background: rgba(242, 196, 78, 0.16);
     border: 1px solid rgba(242, 196, 78, 0.4);
     font-size: 11.5px;
@@ -370,7 +370,7 @@
   .storage-vals strong {
     font-size: 28px;
     font-weight: 300;
-    color: #ffffff;
+    color: var(--fg);
     font-variant-numeric: tabular-nums;
   }
 
@@ -384,16 +384,16 @@
     z-index: 2;
     width: 100%;
     height: 6px;
-    border-radius: 999px;
-    background: rgba(255, 255, 255, 0.14);
+    border-radius: var(--radius-pill);
+    background: rgb(var(--fg-rgb) / 0.14);
     overflow: hidden;
   }
 
   .ps-bar-fill {
     width: 100%;
     height: 100%;
-    border-radius: 999px;
-    background: var(--ps-blue);
+    border-radius: var(--radius-pill);
+    background: var(--accent);
     transform-origin: left center;
   }
 
@@ -427,7 +427,7 @@
   .rank-col strong {
     font-size: 22px;
     font-weight: 400;
-    color: #ffffff;
+    color: var(--fg);
     font-variant-numeric: tabular-nums;
   }
 
@@ -465,7 +465,7 @@
   .recent-name {
     font-size: 18px;
     font-weight: 500;
-    color: #ffffff;
+    color: var(--fg);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -473,7 +473,7 @@
 
   .recent-cta {
     font-size: 13px;
-    color: rgba(255, 255, 255, 0.8);
+    color: rgb(var(--fg-rgb) / 0.8);
   }
 
   .wh-hints {

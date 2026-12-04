@@ -3,6 +3,8 @@
   import * as api from "../../api";
   import { focusable, focusManager } from "../../focus.svelte";
   import { deck } from "../../state/deck.svelte";
+  import ChoiceRow from "../common/ChoiceRow.svelte";
+  import Toggle from "../common/Toggle.svelte";
 
   let { kind, startRow = 1 }: { kind: "network" | "audio" | "bluetooth"; startRow?: number } = $props();
   let network = $state<api.NetworkState>();
@@ -20,8 +22,12 @@
     " !\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~",
   ];
 
+  function place(id: string, row: number, col = 0) {
+    return { id, scope: "settings", zone: "settings-content", row: startRow + row - 1, col };
+  }
+
   function action(id: string, row: number, onSelect: () => void, col = 0) {
-    return { id, scope: "settings", zone: "settings-content", row: startRow + row - 1, col, onSelect };
+    return { ...place(id, row, col), onSelect };
   }
 
   async function run(task: () => Promise<void>) {
@@ -111,16 +117,18 @@
       </div>
     {:else if network}
       {#each network.saved as profile, index (profile.id)}
-        <button class="ps-btn ps-focus" use:focusable={action("wifi-profile-" + profile.id, 2 + index, () => void run(async () => {
-          network = await api.connect_network({ kind: "saved", id: profile.id });
-          message = "Wi-Fi connected";
-        }))}>{profile.name} · Saved profile</button>
+        <ChoiceRow label={profile.name} value="Saved profile" focus={place("wifi-profile-" + profile.id, 2 + index)}
+          onselect={() => void run(async () => {
+            network = await api.connect_network({ kind: "saved", id: profile.id });
+            message = "Wi-Fi connected";
+          })} />
       {/each}
       {#each network.accessPoints as ap, index (ap.bssid)}
         {#if ap.active || (/WPA[123]/.test(ap.security) && !ap.security.includes("802.1X"))}
-          <button class="ps-btn ps-focus" use:focusable={action("wifi-ap-" + ap.bssid, 2 + network.saved.length + index, () => { if (!ap.active) edit(ap); })}>
-            {ap.ssid} · {ap.active ? "Connected" : ap.signal + "% · " + ap.security}
-          </button>
+          <ChoiceRow label={ap.ssid} selected={ap.active} value={ap.active ? "Connected" : ap.signal + "%"}
+            detail={ap.active ? undefined : ap.security}
+            focus={place("wifi-ap-" + ap.bssid, 2 + network.saved.length + index)}
+            onselect={() => { if (!ap.active) edit(ap); }} />
         {/if}
       {/each}
     {/if}
@@ -135,16 +143,18 @@
       <button class="ps-btn ps-focus" use:focusable={action("bluetooth-reject", 2, () => void reply(false), 1)}>Decline</button>
     {:else}
       {#each bluetooth as device, index (device.path)}
-        <button class="ps-btn ps-focus" use:focusable={action("bluetooth-" + index, 2 + index, () => {
-          void run(async () => {
+        <ChoiceRow label={device.name} selected={device.connected}
+          value={device.connected ? "Connected" : device.paired ? "Reconnect" : "Pair"}
+          detail={device.connected ? (device.wakeAllowed ? "Wake allowed" : "Select to configure wake") : undefined}
+          focus={place("bluetooth-" + index, 2 + index)}
+          onselect={() => void run(async () => {
             try { bluetooth = await api.connect_bluetooth(device.path); message = "Bluetooth device connected"; }
             finally {
               pairing = "";
               await tick();
               focusManager.focus("bluetooth-" + index);
             }
-          });
-        })}>{device.name} · {device.connected ? (device.wakeAllowed ? "Connected · Wake allowed" : "Connected · Configure wake") : device.paired ? "Reconnect" : "Pair"}</button>
+          })} />
       {/each}
     {/if}
   {:else}
@@ -153,19 +163,17 @@
       {#each [audio.outputs, audio.inputs] as devices, group}
         <h3>{group === 0 ? "Audio output" : "Microphone"}</h3>
         {#each devices as device, index (device.id)}
-          <button class="ps-btn ps-focus" use:focusable={action("audio-" + device.id, 2 + index + (group ? audio.outputs.length : 0),
-            () => void run(() => loadAudio(api.select_audio(device.id, group === 1))))}>
-            {device.name}{device.selected ? " · Selected" : ""}
-          </button>
+          <ChoiceRow label={device.name} selected={device.selected} value={device.selected ? "Selected" : undefined}
+            focus={place("audio-" + device.id, 2 + index + (group ? audio.outputs.length : 0))}
+            onselect={() => void run(() => loadAudio(api.select_audio(device.id, group === 1)))} />
         {:else}
           <p>No devices available</p>
         {/each}
       {/each}
       {#if audio.micMuted !== null}
-        <button class="ps-btn ps-focus" use:focusable={action("audio-mute", 2 + audio.outputs.length + audio.inputs.length,
-          () => void run(() => loadAudio(api.mute_microphone(!audio?.micMuted))))}>
-          {audio.micMuted ? "Unmute microphone" : "Mute microphone"}
-        </button>
+        <Toggle label="Mute Microphone" checked={audio.micMuted}
+          focus={place("audio-mute", 2 + audio.outputs.length + audio.inputs.length)}
+          onchange={(muted) => void run(() => loadAudio(api.mute_microphone(muted)))} />
       {/if}
     {/if}
   {/if}
@@ -174,8 +182,10 @@
 
 <style>
   section, label { display: grid; gap: .6rem; }
-  input, .keyboard button { appearance: none; border: 1px solid #afcee64a; border-radius: .4rem; padding: .5rem; background: #0b1727; color: white; }
+  input, .keyboard button { appearance: none; border: 1px solid #afcee64a; border-radius: .4rem; padding: .5rem; background: #0b1727; color: var(--fg); }
   .keyboard { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: .35rem; }
   .actions { display: flex; flex-wrap: wrap; gap: .5rem; }
   h3, p { margin: .2rem 0; }
+  h3 { margin-top: .6rem; font-size: 13.5px; font-weight: 300; color: var(--text-secondary); }
+  .ps-btn { justify-self: start; }
 </style>

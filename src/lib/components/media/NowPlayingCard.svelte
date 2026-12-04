@@ -112,7 +112,7 @@
     padding: 18px 24px;
     border-radius: 16px;
     background: rgba(24, 27, 36, 0.78);
-    border: 1px solid rgba(255, 255, 255, 0.09);
+    border: 1px solid rgb(var(--fg-rgb) / 0.09);
     backdrop-filter: blur(22px);
     max-width: 580px;
   }
@@ -141,7 +141,7 @@
   }
 
   .album-placeholder {
-    background: rgba(255, 255, 255, 0.08);
+    background: rgb(var(--fg-rgb) / 0.08);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -165,7 +165,7 @@
   .track-title {
     font-size: 18px;
     font-weight: 500;
-    color: #ffffff;
+    color: var(--fg);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -192,8 +192,8 @@
     width: 44px;
     height: 44px;
     border-radius: 50%;
-    background: rgba(255, 255, 255, 0.1);
-    color: #ffffff;
+    background: rgb(var(--fg-rgb) / 0.1);
+    color: var(--fg);
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -203,6 +203,6 @@
   .transport-btn.is-primary {
     width: 50px;
     height: 50px;
-    background: rgba(255, 255, 255, 0.2);
+    background: rgb(var(--fg-rgb) / 0.2);
   }
 </style>

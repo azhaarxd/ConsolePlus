@@ -109,7 +109,7 @@
     border-radius: 18px;
     background: var(--bg-sheet);
     border: 1px solid var(--border-bright);
-    box-shadow: 0 28px 64px rgba(0, 0, 0, 0.82);
+    box-shadow: 0 28px 64px rgb(var(--shade-rgb) / 0.82);
     display: flex;
     flex-direction: column;
     gap: 24px;
@@ -133,7 +133,7 @@
 
   .kv-row {
     padding: 12px 0;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+    border-bottom: 1px solid rgb(var(--fg-rgb) / 0.06);
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -149,7 +149,7 @@
   .kv-row strong,
   .kv-row code {
     text-align: right;
-    color: #ffffff;
+    color: var(--fg);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -157,7 +157,7 @@
 
   .kv-row code {
     font-size: 12.5px;
-    color: rgba(255, 255, 255, 0.86);
+    color: rgb(var(--fg-rgb) / 0.86);
   }
 
   .sheet-footer {
@@ -168,7 +168,7 @@
   .ok-pill {
     width: 200px;
     height: 46px;
-    border-radius: 999px;
+    border-radius: var(--radius-pill);
     background: var(--bg-pill-focus);
     font-size: 15px;
     font-weight: 600;

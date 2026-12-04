@@ -60,9 +60,9 @@
     align-items: center;
     gap: 10px;
     padding: 10px 18px;
-    border-radius: 999px;
+    border-radius: var(--radius-pill);
     background: rgba(24, 27, 35, 0.55);
-    border: 1px solid rgba(255, 255, 255, 0.08);
+    border: 1px solid rgb(var(--fg-rgb) / 0.08);
     font-size: 13.5px;
     font-weight: 400;
     color: rgba(248, 250, 252, 0.72);
@@ -76,7 +76,7 @@
     padding: 32px 36px;
     border-radius: 18px;
     background: #0c0f17;
-    border: 1px solid rgba(255, 255, 255, 0.1);
+    border: 1px solid rgb(var(--fg-rgb) / 0.1);
     display: flex;
     flex-direction: column;
     gap: 24px;
@@ -104,7 +104,7 @@
   h1 {
     font-size: 24px;
     font-weight: 400;
-    color: #ffffff;
+    color: var(--fg);
   }
 
   .cmd {
@@ -123,8 +123,8 @@
     align-items: center;
     gap: 9px;
     padding: 10px 18px;
-    border-radius: 999px;
-    background: rgba(255, 255, 255, 0.1);
+    border-radius: var(--radius-pill);
+    background: rgb(var(--fg-rgb) / 0.1);
     font-size: 13.5px;
     font-weight: 500;
     cursor: pointer;

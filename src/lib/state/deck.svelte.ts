@@ -297,6 +297,15 @@ export function buildGameTrophies(game: Game): GameTrophySummary {
   };
 }
 
+/** "#0070d1" (or "#07d") as "0 112 209", the form rgb(var(--accent-rgb) / alpha) needs. */
+export function hexChannels(hex: string): string | null {
+  const match = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(hex.trim());
+  if (!match) return null;
+  const digits = match[1].length === 3 ? [...match[1]].map((d) => d + d).join("") : match[1];
+  const value = Number.parseInt(digits, 16);
+  return `${(value >> 16) & 255} ${(value >> 8) & 255} ${value & 255}`;
+}
+
 class ConsolePlusStore {
   stage = $state<ScreenStage>("boot");
   activeTab = $state<MainTab>("games");
@@ -716,7 +725,11 @@ class ConsolePlusStore {
     setSoundVolume(s.soundVolume);
     setHomeMusicEnabled(s.homeMusic !== false);
     if (typeof document !== "undefined") {
-      document.documentElement.style.setProperty("--accent", s.accentColor);
+      const root = document.documentElement.style;
+      root.setProperty("--accent", s.accentColor);
+      const channels = hexChannels(s.accentColor);
+      if (channels) root.setProperty("--accent-rgb", channels);
+      else root.removeProperty("--accent-rgb");
     }
   }
 

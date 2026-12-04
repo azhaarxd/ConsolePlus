@@ -206,7 +206,7 @@
     border-radius: 12px;
     background: var(--bg-sheet);
     border: 1px solid var(--border-bright);
-    box-shadow: 0 26px 58px rgba(0, 0, 0, 0.82);
+    box-shadow: 0 26px 58px rgb(var(--shade-rgb) / 0.82);
     backdrop-filter: blur(30px);
     display: flex;
     flex-direction: column;
@@ -223,7 +223,7 @@
     border-radius: 8px;
     font-size: 15px;
     font-weight: 400;
-    color: #ffffff;
+    color: var(--fg);
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -231,13 +231,13 @@
   }
 
   .menu-row:global([data-focused="true"]) {
-    background: rgba(255, 255, 255, 0.15);
+    background: rgb(var(--fg-rgb) / 0.15);
   }
 
   .row-chevron,
   .row-check {
     font-size: 16px;
-    color: rgba(255, 255, 255, 0.7);
+    color: rgb(var(--fg-rgb) / 0.7);
   }
 
   .menu-row.is-danger {
@@ -247,7 +247,7 @@
   .divider {
     height: 1px;
     margin: 4px 10px;
-    background: rgba(255, 255, 255, 0.1);
+    background: rgb(var(--fg-rgb) / 0.1);
   }
 
   .menu-hints {

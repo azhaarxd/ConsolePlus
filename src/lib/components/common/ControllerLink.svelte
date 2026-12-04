@@ -147,7 +147,7 @@
     min-width: 310px;
     max-width: 440px;
     padding: 14px 20px;
-    color: #ffffff;
+    color: var(--fg);
     pointer-events: none;
   }
 
@@ -156,7 +156,7 @@
     width: 52px;
     height: 44px;
     border-radius: 12px;
-    background: rgba(0, 112, 209, 0.22);
+    background: rgb(var(--accent-rgb) / 0.22);
     border: 1px solid rgba(96, 180, 255, 0.35);
     display: grid;
     place-items: center;
@@ -165,7 +165,7 @@
 
   .toast-ctrl-svg {
     width: 32px;
-    color: #ffffff;
+    color: var(--fg);
     filter: drop-shadow(0 2px 8px rgba(56, 168, 255, 0.55));
   }
 
@@ -174,7 +174,7 @@
     bottom: 5px;
     width: 18px;
     height: 2.5px;
-    border-radius: 999px;
+    border-radius: var(--radius-pill);
     background: #38a8ff;
     box-shadow: 0 0 8px #38a8ff;
   }
@@ -195,7 +195,7 @@
   .toast-title-row strong {
     font-size: 15.5px;
     font-weight: 500;
-    color: #ffffff;
+    color: var(--fg);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -203,12 +203,12 @@
 
   .player-pill {
     padding: 1px 7px;
-    border-radius: 999px;
+    border-radius: var(--radius-pill);
     font-size: 11px;
     font-weight: 600;
     letter-spacing: 0.04em;
-    background: rgba(255, 255, 255, 0.16);
-    color: rgba(255, 255, 255, 0.92);
+    background: rgb(var(--fg-rgb) / 0.16);
+    color: rgb(var(--fg-rgb) / 0.92);
     flex-shrink: 0;
   }
 
@@ -217,7 +217,7 @@
     align-items: center;
     gap: 7px;
     font-size: 13px;
-    color: rgba(255, 255, 255, 0.76);
+    color: rgb(var(--fg-rgb) / 0.76);
   }
 
   .dot {
@@ -227,7 +227,7 @@
   .batt-pct {
     font-variant-numeric: tabular-nums;
     font-size: 12.5px;
-    color: rgba(255, 255, 255, 0.86);
+    color: rgb(var(--fg-rgb) / 0.86);
   }
 
   .ps5-ctrl-pill {
@@ -235,8 +235,8 @@
     align-items: center;
     gap: 9px;
     padding: 5px 10px;
-    border-radius: 999px;
-    color: rgba(255, 255, 255, 0.94);
+    border-radius: var(--radius-pill);
+    color: rgb(var(--fg-rgb) / 0.94);
     pointer-events: none;
   }
 
@@ -252,7 +252,7 @@
     height: 12px;
     padding: 2px;
     border-radius: 2.5px;
-    border: 1.3px solid rgba(255, 255, 255, 0.82);
+    border: 1.3px solid rgb(var(--fg-rgb) / 0.82);
     display: inline-grid;
     grid-template-columns: repeat(3, 1fr);
     gap: 1.5px;
@@ -266,22 +266,22 @@
     width: 2px;
     height: 4.4px;
     border-radius: 0 1px 1px 0;
-    background: rgba(255, 255, 255, 0.82);
+    background: rgb(var(--fg-rgb) / 0.82);
   }
 
   .ps5-batt-shell i {
     border-radius: 1px;
-    background: rgba(255, 255, 255, 0.18);
+    background: rgb(var(--fg-rgb) / 0.18);
   }
 
   .ps5-batt-shell i.is-lit {
-    background: #ffffff;
+    background: var(--fg);
   }
 
   .ctrl-status-label {
     font-size: 13.5px;
     font-weight: 400;
-    color: rgba(255, 255, 255, 0.88);
+    color: rgb(var(--fg-rgb) / 0.88);
     max-width: 220px;
     white-space: nowrap;
     overflow: hidden;
@@ -301,7 +301,7 @@
 
   .showcase-art {
     width: 176px;
-    filter: drop-shadow(0 16px 28px rgba(0, 0, 0, 0.65));
+    filter: drop-shadow(0 16px 28px rgb(var(--shade-rgb) / 0.65));
   }
 
   .ps5-ctrl-showcase.is-splash .showcase-art {
@@ -318,7 +318,7 @@
   .showcase-meta strong {
     font-size: 14px;
     font-weight: 500;
-    color: #ffffff;
+    color: var(--fg);
   }
 
   .showcase-meta span {

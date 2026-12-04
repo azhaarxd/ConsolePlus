@@ -189,11 +189,11 @@
   .tab-btn {
     padding: 4px 12px;
     margin: 0 -12px;
-    border-radius: 999px;
+    border-radius: var(--radius-pill);
     font-size: 36px;
     font-weight: 300;
     letter-spacing: -0.008em;
-    color: rgba(255, 255, 255, 0.54);
+    color: rgb(var(--fg-rgb) / 0.54);
     cursor: pointer;
     transition:
       color 220ms ease,
@@ -201,7 +201,7 @@
   }
 
   .tab-btn.is-selected {
-    color: #ffffff;
+    color: var(--fg);
     font-weight: 500;
   }
 
@@ -218,7 +218,7 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    color: rgba(255, 255, 255, 0.94);
+    color: rgb(var(--fg-rgb) / 0.94);
     cursor: pointer;
   }
 
@@ -240,13 +240,13 @@
     height: 42px;
     border-radius: 50%;
     background: linear-gradient(140deg, var(--g1), var(--g2));
-    border: 1px solid rgba(255, 255, 255, 0.22);
+    border: 1px solid rgb(var(--fg-rgb) / 0.22);
     display: flex;
     align-items: center;
     justify-content: center;
     font-size: 13px;
     font-weight: 500;
-    color: #ffffff;
+    color: var(--fg);
   }
 
   .online-indicator {
@@ -265,7 +265,7 @@
   }
 
   .online-indicator.is-offline {
-    background: rgba(255, 255, 255, 0.38);
+    background: rgb(var(--fg-rgb) / 0.38);
   }
 
   .avatar-circle { background: transparent; border: 0; }
@@ -274,7 +274,7 @@
     font-size: 36px;
     font-weight: 300;
     letter-spacing: 0.012em;
-    color: rgba(255, 255, 255, 0.94);
+    color: rgb(var(--fg-rgb) / 0.94);
     font-variant-numeric: tabular-nums;
     line-height: 1;
   }

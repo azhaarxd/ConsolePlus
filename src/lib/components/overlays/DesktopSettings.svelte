@@ -2,6 +2,7 @@
   import { onMount, tick } from "svelte";
   import * as api from "../../api";
   import { focusManager, focusable } from "../../focus.svelte";
+  import ChoiceRow from "../common/ChoiceRow.svelte";
 
   let { kind, scope = "settings", zone = "settings-content" }: { kind: "apps" | "displays"; scope?: string; zone?: string } = $props();
   let apps = $state<api.DesktopApp[]>([]);
@@ -18,6 +19,10 @@
   let busy = $state(false);
   let view = $state<"windows" | "apps">("windows");
   const mode = $derived(selected?.availableModes[modeIndex]);
+
+  function place(id: string, row: number) {
+    return { id: "desktop-" + id, scope, zone, row, col: 0 };
+  }
 
   function action(id: string, row: number, onSelect: () => void, adjust?: (direction: number) => void, col = 0) {
     return { id: "desktop-" + id, scope, zone, row, col, onSelect,
@@ -111,13 +116,14 @@
     </div>
     {#if view === "windows"}
       {#each windows as win, i (win.address)}
-        <button class="ps-btn ps-focus" use:focusable={action("window-" + win.address, i + 2,
-          () => void run(() => api.switch_desktop_window(win.address)))}>{win.title || win.class} · {win.xwayland ? "XWayland" : "Wayland"}</button>
+        <ChoiceRow label={win.title || win.class} value={win.xwayland ? "XWayland" : "Wayland"}
+          focus={place("window-" + win.address, i + 2)}
+          onselect={() => void run(() => api.switch_desktop_window(win.address))} />
       {:else}<p>No open windows</p>{/each}
     {:else}
       {#each apps as app, i (app.id)}
-        <button class="ps-btn ps-focus" use:focusable={action("app-" + app.id, i + 2,
-          () => void run(() => api.launch_desktop_app(app.id)))}>{app.name}</button>
+        <ChoiceRow label={app.name} focus={place("app-" + app.id, i + 2)}
+          onselect={() => void run(() => api.launch_desktop_app(app.id))} />
       {:else}<p>No desktop apps found</p>{/each}
     {/if}
   {:else if ticket !== undefined}
@@ -139,9 +145,9 @@
   {:else}
     <button class="ps-btn ps-focus" use:focusable={action("refresh", 1, () => void run(reload))}>Refresh displays</button>
     {#each displays as display, i (display.name)}
-      <button class="ps-btn ps-focus" use:focusable={action("display-" + display.name, 2 + i, () => edit(display))}>
-        {display.description || display.name} · {display.width}×{display.height} at {display.refreshRate.toFixed(1)} Hz
-      </button>
+      <ChoiceRow label={display.description || display.name}
+        value={`${display.width}×${display.height} at ${display.refreshRate.toFixed(1)} Hz`}
+        focus={place("display-" + display.name, 2 + i)} onselect={() => edit(display)} />
     {:else}<p>No connected displays</p>{/each}
   {/if}
   <p role="status">{busy ? "Working…" : message}</p>
@@ -151,4 +157,5 @@
   section { display: grid; gap: .5rem; }
   .actions { display: flex; flex-wrap: wrap; gap: .5rem; }
   p { margin: .2rem 0; }
+  section > .ps-btn { justify-self: start; }
 </style>
