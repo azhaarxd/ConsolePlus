@@ -114,7 +114,23 @@ export type ConsolePlusEventMap = {
   "apps:boxes": BoxesView;
   "apps:box-menu": string;
   "apps:box-closed": { name: string; opened: boolean };
+  "polkit:request": PolkitRequest;
+  "polkit:prompt": { cookie: string; text: string; echo: boolean };
+  "polkit:message": { cookie: string; text: string; error: boolean };
+  "polkit:done": { cookie: string; success: boolean };
 };
+
+/** polkit asking for a password (or other PAM answer) before a privileged change. */
+export interface PolkitRequest {
+  cookie: string;
+  actionId: string;
+  /** What it's for, written by the program that asked. */
+  message: string;
+  iconName: string;
+  /** The account whose password is asked for, and its full name. */
+  user: string;
+  userName: string;
+}
 
 /** How a desktop app's window sits in Console+: in a frame, full screen, snapped to one half
  *  of the screen, or (outside the Console+ session) back on the desktop as a normal window. */

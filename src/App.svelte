@@ -26,6 +26,7 @@
   import MediaView from "./lib/components/media/MediaView.svelte";
   import AppsView from "./lib/components/apps/AppsView.svelte";
   import AppBoxes from "./lib/components/apps/AppBoxes.svelte";
+  import PolkitDialog from "./lib/components/overlays/PolkitDialog.svelte";
   import ControlCenter from "./lib/components/overlays/ControlCenter.svelte";
   import GameLibraryModal from "./lib/components/overlays/GameLibraryModal.svelte";
   import PSStoreModal from "./lib/components/overlays/PSStoreModal.svelte";
@@ -292,6 +293,11 @@
       aria-hidden="true"
     ></div>
   {/if}
+
+<!-- Password prompts can come at any stage, so they sit above everything. -->
+{#if deck.polkitRequests.length > 0}
+  <PolkitDialog />
+{/if}
 
 {#if !deck.suspendedForGame && !deck.launchingGameId && deck.windowRevealed && deck.showControllerNotice && deck.isControllerConnected}
   <div class="connection-notice" class:is-left={deck.overlay === "control-center"}>

@@ -12,6 +12,7 @@ mod model;
 mod notifications;
 mod paths;
 mod platform;
+mod polkit;
 mod power;
 mod reconnect;
 mod storage;
@@ -998,6 +999,9 @@ pub fn run() {
                 tauri::async_runtime::spawn(platform::windows::release_parked());
             }
 
+            // Password prompts from polkit, inside the console UI (Console+ session only).
+            polkit::start(app.handle());
+
             if !start_hidden {
                 tauri::async_runtime::spawn(async move {
                     let state = handle.state::<AppState>();
@@ -1085,6 +1089,8 @@ pub fn run() {
             boxes::app_boxes,
             power::power_profiles,
             power::set_power_profile,
+            polkit::polkit_respond,
+            polkit::polkit_cancel,
             system_settings::about_system,
             system_settings::storage_usage,
             system_settings::battery_state,

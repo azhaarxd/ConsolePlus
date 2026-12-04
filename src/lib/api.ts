@@ -865,11 +865,53 @@ export const timezones = (): Promise<string[]> => IS_MOCK
   ? Promise.resolve(["America/New_York", "Asia/Dubai", "Asia/Kolkata", "Europe/London", "UTC"]) : invoke("timezones");
 export async function set_timezone(timezone: string): Promise<void> {
   if (!IS_MOCK) return invoke("set_timezone", { timezone });
+  await mockAuthorize("org.freedesktop.timedate1.set-timezone", "Authentication is required to set the system timezone.");
   mockDateTime = { ...mockDateTime, timezone };
 }
 export async function set_ntp(enabled: boolean): Promise<void> {
   if (!IS_MOCK) return invoke("set_ntp", { enabled });
+  await mockAuthorize("org.freedesktop.timedate1.set-ntp", "Authentication is required to control whether network time synchronization shall be enabled.");
   mockDateTime = { ...mockDateTime, ntp: enabled };
+}
+
+// ---------------------------------------------------------------------------
+// polkit password prompts (polkit.rs). The preview's password is "console".
+// ---------------------------------------------------------------------------
+
+const mockPolkit = new Map<string, (success: boolean) => void>();
+let mockPolkitCount = 0;
+
+/** The preview's stand-in for polkitd: asks through the same events, settles on the answer. */
+function mockAuthorize(actionId: string, message: string): Promise<void> {
+  const cookie = `preview-${++mockPolkitCount}`;
+  return new Promise((resolve, reject) => {
+    mockPolkit.set(cookie, (success) => {
+      mockPolkit.delete(cookie);
+      emitMock("polkit:done", { cookie, success });
+      if (success) resolve();
+      else reject(new Error("Not authorized."));
+    });
+    emitMock("polkit:request", { cookie, actionId, message, iconName: "", user: "player", userName: "Player One" });
+    setTimeout(() => emitMock("polkit:prompt", { cookie, text: "Password:", echo: false }), 300);
+  });
+}
+
+export async function polkit_respond(cookie: string, response: string): Promise<void> {
+  if (!IS_MOCK) return invoke("polkit_respond", { cookie, response });
+  const settle = mockPolkit.get(cookie);
+  if (!settle) throw new Error("That request has already ended.");
+  setTimeout(() => {
+    if (response === "console") settle(true);
+    else {
+      emitMock("polkit:message", { cookie, text: "That didn't work. Try again.", error: true });
+      emitMock("polkit:prompt", { cookie, text: "Password:", echo: false });
+    }
+  }, 500);
+}
+
+export async function polkit_cancel(cookie: string): Promise<void> {
+  if (!IS_MOCK) return invoke("polkit_cancel", { cookie });
+  mockPolkit.get(cookie)?.(false);
 }
 export const default_apps = (): Promise<DefaultAppRole[]> => IS_MOCK ? Promise.resolve(structuredClone(mockDefaults)) : invoke("default_apps");
 export async function set_default_app(role: string, app: string): Promise<void> {

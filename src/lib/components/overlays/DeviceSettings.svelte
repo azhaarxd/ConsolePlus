@@ -4,6 +4,7 @@
   import { focusable, focusManager } from "../../focus.svelte";
   import { deck } from "../../state/deck.svelte";
   import ChoiceRow from "../common/ChoiceRow.svelte";
+  import OnScreenKeyboard from "../common/OnScreenKeyboard.svelte";
   import Toggle from "../common/Toggle.svelte";
 
   let { kind, startRow = 1, devices = "controllers" }: {
@@ -25,14 +26,16 @@
   let audio = $state<api.AudioState>();
   let selected = $state<api.AccessPoint>();
   let password = $state("");
+  let passwordField = $state<HTMLInputElement>();
+
+  // The password field takes physical typing while the controller is on it, and lets go
+  // when the controller moves to the on-screen keys.
+  $effect(() => {
+    if (focusManager.focusedId === "wifi-password") passwordField?.focus();
+    else if (passwordField && document.activeElement === passwordField) passwordField.blur();
+  });
   let busy = $state(false);
   let message = $state("");
-  let layout = $state(0);
-  const keyboards = [
-    "abcdefghijklmnopqrstuvwxyz0123456789",
-    "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789",
-    " !\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~",
-  ];
 
   function place(id: string, row: number, col = 0) {
     return { id, scope: "settings", zone: "settings-content", row: startRow + row - 1, col };
@@ -107,25 +110,20 @@
     {#if selected}
       <label>
         Password for {selected.ssid}
-        <input id="wifi-password" type="password" autocomplete="off" bind:value={password}
-          use:focusable={action("wifi-password", 2, () => focusManager.focus("wifi-key-0"))}
+        <input id="wifi-password" type="password" autocomplete="off" bind:value={password} bind:this={passwordField}
+          use:focusable={action("wifi-password", 2, () => focusManager.focus("wifi-osk-key-1-0"))}
           onkeydown={(event) => { if (event.key === "Enter") { event.stopPropagation(); void join(); } }} />
       </label>
-      <div class="keyboard">
-        {#each Array.from(keyboards[layout]) as key, index}
-          <button class="ps-focus" use:focusable={action("wifi-key-" + index, 3 + Math.floor(index / 9),
-            () => { password += key; }, index % 9)}>{key === " " ? "Space" : key}</button>
-        {/each}
-      </div>
+      <OnScreenKeyboard id="wifi-osk" scope="settings" zone="settings-content" startRow={startRow + 2} doneLabel="Connect"
+        oninput={(text) => { password += text; }}
+        ondelete={() => { password = Array.from(password).slice(0, -1).join(""); }}
+        ondone={() => void join()} />
       <div class="actions">
-        <button class="ps-btn ps-focus" use:focusable={action("wifi-layout", 8, () => { layout = (layout + 1) % keyboards.length; })}>{["Uppercase", "Symbols", "Lowercase"][layout]}</button>
-        <button class="ps-btn ps-focus" use:focusable={action("wifi-delete", 8, () => { password = Array.from(password).slice(0, -1).join(""); }, 1)}>Delete</button>
-        <button class="ps-btn ps-focus" use:focusable={action("wifi-join", 8, join, 2)}>Connect</button>
         <button class="ps-btn ps-focus" use:focusable={action("wifi-cancel", 8, () => {
           selected = undefined;
           password = "";
           void tick().then(() => focusManager.focus("wifi-scan"));
-        }, 3)}>Cancel</button>
+        })}>Cancel</button>
       </div>
     {:else if network}
       {#each network.saved as profile, index (profile.id)}
@@ -230,8 +228,7 @@
 
 <style>
   section, label { display: grid; gap: .6rem; }
-  input, .keyboard button { appearance: none; border: 1px solid #afcee64a; border-radius: .4rem; padding: .5rem; background: #0b1727; color: var(--fg); }
-  .keyboard { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: .35rem; }
+  input { appearance: none; border: 1px solid #afcee64a; border-radius: .4rem; padding: .5rem; background: #0b1727; color: var(--fg); }
   .actions { display: flex; flex-wrap: wrap; gap: .5rem; }
   h3, p { margin: .2rem 0; }
   h3 { margin-top: .6rem; font-size: 13.5px; font-weight: 300; color: var(--text-secondary); }

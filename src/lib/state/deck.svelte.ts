@@ -14,6 +14,8 @@ import {
   show_app_box,
   power_profiles,
   set_power_profile,
+  polkit_respond,
+  polkit_cancel,
   type DesktopApp,
   activate_mock_home_events,
   add_game,
@@ -66,6 +68,7 @@ import { HOME_INTRO_SWEEP_AT_SECONDS } from "../homeIntroTiming";
 import type {
   AppBox,
   ConsoleMode,
+  PolkitRequest,
   PowerProfiles,
   BoxLayout,
   BoxesView,
@@ -84,6 +87,17 @@ import type {
 } from "../types";
 
 export type ScreenStage = "boot" | "profile" | "main";
+
+/** A polkit request as the dialog shows it: the latest question and the latest message. */
+export interface PolkitView {
+  request: PolkitRequest;
+  prompt: { text: string; echo: boolean } | null;
+  /** Counts questions, so the field clears for each new one. */
+  promptCount: number;
+  message: { text: string; error: boolean } | null;
+  /** An answer is being checked. */
+  busy: boolean;
+}
 export type MainTab = "games" | "media" | "apps";
 /** Left to right, as the top bar shows them; L1 and R1 step through this order. */
 export const MAIN_TABS: readonly MainTab[] = ["games", "media", "apps"];
@@ -354,6 +368,8 @@ class ConsolePlusStore {
 
   // PS5 choreography states
   sessionLocked = $state(false);
+  /** polkit requests waiting for the user, oldest (the one shown) first. */
+  polkitRequests = $state<PolkitView[]>([]);
   windowRevealed = $state<boolean>(IS_MOCK);
   profileDissolving = $state<boolean>(false);
   homeIntroPhase = $state<HomeIntroPhase>("ready");
@@ -685,6 +701,17 @@ class ConsolePlusStore {
       }),
       listen_event("session:locked", (locked) => { this.sessionLocked = locked; }),
       listen_event("apps:boxes", (view) => this.applyBoxes(view)),
+      listen_event("polkit:request", (request) => {
+        if (this.polkitRequests.some((view) => view.request.cookie === request.cookie)) return;
+        this.polkitRequests = [...this.polkitRequests, { request, prompt: null, promptCount: 0, message: null, busy: false }];
+      }),
+      listen_event("polkit:prompt", ({ cookie, text, echo }) => {
+        this.updatePolkit(cookie, (view) => ({ ...view, prompt: { text, echo }, promptCount: view.promptCount + 1, busy: false }));
+      }),
+      listen_event("polkit:message", ({ cookie, text, error }) => {
+        this.updatePolkit(cookie, (view) => ({ ...view, message: { text, error }, busy: error ? false : view.busy }));
+      }),
+      listen_event("polkit:done", ({ cookie }) => this.finishPolkit(cookie)),
       listen_event("apps:box-menu", () => this.showBoxMenu()),
       listen_event("apps:box-closed", ({ name, opened }) => {
         if (!opened) this.pushToast({ kind: "info", title: `${name} didn't open a window`, subtitle: "It may have opened in an app that was already running." });
@@ -1084,6 +1111,43 @@ class ConsolePlusStore {
   }
 
   /** Back to the app: the box comes forward again and gets the keyboard. */
+  /** Offers Square or Triangle to an on-screen keyboard; true when one took it. */
+  private keyboardShortcut(button: ControllerButton): boolean {
+    const event = new CustomEvent<ControllerButton>("consoleplus:keyboard-shortcut", { detail: button, cancelable: true });
+    window.dispatchEvent(event);
+    return event.defaultPrevented;
+  }
+
+  private updatePolkit(cookie: string, change: (view: PolkitView) => PolkitView): void {
+    this.polkitRequests = this.polkitRequests.map((view) => (view.request.cookie === cookie ? change(view) : view));
+  }
+
+  respondPolkit(cookie: string, answer: string): void {
+    this.updatePolkit(cookie, (view) => ({ ...view, busy: true, message: null }));
+    polkit_respond(cookie, answer).catch((error: unknown) => {
+      const text = error instanceof Error ? error.message : String(error);
+      this.updatePolkit(cookie, (view) => ({ ...view, busy: false, message: { text, error: true } }));
+    });
+  }
+
+  cancelPolkit(cookie = this.polkitRequests[0]?.request.cookie): void {
+    if (!cookie) return;
+    playBack();
+    void polkit_cancel(cookie);
+    // polkit:done follows; drop it now so the dialog doesn't linger if that's lost.
+    this.finishPolkit(cookie);
+  }
+
+  private finishPolkit(cookie: string): void {
+    const before = this.polkitRequests.length;
+    this.polkitRequests = this.polkitRequests.filter((view) => view.request.cookie !== cookie);
+    // The prompt lifted the console above a boxed app; give the screen back to it.
+    if (before > 0 && this.polkitRequests.length === 0 && this.shownBoxes.length > 0 && !this.boxMenuOpen) {
+      const unit = this.shownBoxes[0];
+      void this.runBoxAction(() => show_app_box(unit));
+    }
+  }
+
   returnToBox(unit = this.shownBoxes[0]): void {
     if (!unit) return;
     playBack();
@@ -1602,6 +1666,17 @@ class ConsolePlusStore {
 
   handleControllerButton(button: ControllerButton): void {
     if (this.sessionLocked) return;
+    // A password prompt is modal: it takes every button until it's answered or cancelled.
+    if (this.polkitRequests.length > 0) {
+      if (button === "circle") this.cancelPolkit();
+      else if (button === "square" || button === "triangle") this.keyboardShortcut(button);
+      else if (button === "up" || button === "down" || button === "left" || button === "right") {
+        focusManager.move(button);
+      } else if (button === "cross") focusManager.selectCurrent();
+      return;
+    }
+    // Delete and Space on an on-screen keyboard, when one is showing.
+    if ((button === "square" || button === "triangle") && this.keyboardShortcut(button)) return;
     if (this.drivePrompt) {
       if (button === "circle" || button === "ps") this.cancelDrivePrompt();
       return;
