@@ -14,6 +14,10 @@ mod osk;
 mod perf;
 mod equalizer;
 mod desktop_mode;
+mod steam;
+mod emulators;
+mod library;
+mod cloud;
 mod paths;
 mod platform;
 mod polkit;
@@ -214,7 +218,7 @@ impl AppState {
         });
     }
 
-    fn game_urls(&self, mut game: Game) -> Game {
+    pub(crate) fn game_urls(&self, mut game: Game) -> Game {
         game.data.art = self.artwork.urls(&game.id, game.data.art);
         game
     }
@@ -242,20 +246,8 @@ async fn get_games(state: State<'_, AppState>) -> Result<Vec<Game>> {
     {
         let mut last_import = state.last_import.lock().await;
         if last_import.is_none_or(|last| last.elapsed() >= Duration::from_secs(30)) {
-            match lutris::list(&state.data_home).await {
-                Ok(items) if !items.is_empty() => {
-                    state
-                        .store
-                        .run(move |db| {
-                            let tx = db.transaction()?;
-                            storage::import(&tx, items)?;
-                            tx.commit()?;
-                            Ok(())
-                        })
-                        .await?
-                }
-                Ok(_) => (),
-                Err(error) => eprintln!("Console+: importing Lutris: {error}"),
+            if let Err(error) = library::import_all(&state).await {
+                eprintln!("Console+: importing library sources: {error}");
             }
             *last_import = Some(Instant::now());
         }
@@ -536,6 +528,7 @@ async fn save_settings(state: State<'_, AppState>, mut s: Settings) -> Result<()
     s.sound_volume = s.sound_volume.min(100);
     s.text_scale = s.text_scale.clamp(100, 150);
     s.normalize_control_center();
+    s.normalize_library();
     s.steam_grid_db_key = s
         .steam_grid_db_key
         .map(|key| key.trim().to_owned())
@@ -1154,6 +1147,13 @@ pub fn run() {
             desktop_mode::set_desktop_component,
             desktop_mode::enter_desktop_mode,
             desktop_mode::exit_desktop_mode,
+            library::library_sources,
+            library::grant_emulator_access,
+            library::rescan_library,
+            library::apply_emulator_choices,
+            cloud::cloud_services,
+            cloud::open_cloud_service,
+            cloud::add_cloud_game,
             polkit::polkit_cancel,
             system_settings::about_system,
             system_settings::storage_usage,

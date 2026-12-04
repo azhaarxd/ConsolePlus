@@ -47,12 +47,18 @@ impl From<serde_json::Error> for DeckError {
     }
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
+#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub enum Source {
+    #[default]
     Custom,
     Lutris,
     Drive,
+    /// A ROM found in a ROM folder, played in an emulator.
+    Emulator,
+    /// A cloud gaming title (GeForce NOW, Xbox Cloud Gaming and others).
+    Cloud,
+    Steam,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
@@ -78,7 +84,7 @@ impl Art {
     }
 }
 
-#[derive(Clone, Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NewGame {
     pub title: String,
@@ -94,6 +100,20 @@ pub struct NewGame {
     pub art: Art,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub last_played: Option<String>,
+    /// The console an emulated game is for (`gba`, `ps2`…).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub platform: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub emulator_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rom_path: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cloud_service: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub steam_app_id: Option<u32>,
+    /// RetroAchievements game ID, when matched.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ra_game_id: Option<u32>,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -179,6 +199,17 @@ pub struct Settings {
     pub cc_dock: Option<Vec<String>>,
     #[serde(default)]
     pub cc_cards: Option<Vec<String>>,
+    /// Library sources: installed Steam games, and ROMs for installed emulators.
+    #[serde(default = "default_true")]
+    pub library_steam: bool,
+    #[serde(default = "default_true")]
+    pub library_emulators: bool,
+    /// ROM folders besides the usual ones (absolute paths).
+    #[serde(default)]
+    pub rom_folders: Vec<String>,
+    /// The emulator for each console, where the user chose one.
+    #[serde(default)]
+    pub emulator_choices: std::collections::BTreeMap<String, String>,
 }
 
 /// The Control Center's dock items and cards. Home and Power are always in the dock.
@@ -218,6 +249,33 @@ impl Settings {
         if let Some(cards) = &mut self.cc_cards {
             known(cards, &CC_CARDS);
         }
+    }
+
+    /// Keeps ROM folders to unique absolute paths, and emulator choices to known consoles
+    /// and emulators.
+    pub fn normalize_library(&mut self) {
+        let mut seen = std::collections::HashSet::new();
+        self.rom_folders = std::mem::take(&mut self.rom_folders)
+            .into_iter()
+            .filter_map(|folder| {
+                let folder = folder.trim();
+                let folder = if folder.len() > 1 {
+                    folder.trim_end_matches('/')
+                } else {
+                    folder
+                };
+                (folder.starts_with('/') && !folder.chars().any(char::is_control))
+                    .then(|| folder.to_owned())
+            })
+            .filter(|folder| seen.insert(folder.clone()))
+            .take(32)
+            .collect();
+        self.emulator_choices.retain(|platform, emulator| {
+            crate::emulators::platform(platform).is_some()
+                && crate::emulators::EMULATORS
+                    .iter()
+                    .any(|known| known.id == emulator)
+        });
     }
 }
 
@@ -266,6 +324,10 @@ impl Default for Settings {
             perf_overlay_games: Default::default(),
             cc_dock: None,
             cc_cards: None,
+            library_steam: true,
+            library_emulators: true,
+            rom_folders: Vec::new(),
+            emulator_choices: Default::default(),
         }
     }
 }
@@ -293,7 +355,11 @@ mod tests {
                     .map(String::from)
                     .to_vec(),
             ),
-            cc_cards: Some(["status", "nope", "game", "status"].map(String::from).to_vec()),
+            cc_cards: Some(
+                ["status", "nope", "game", "status"]
+                    .map(String::from)
+                    .to_vec(),
+            ),
             ..Settings::default()
         };
         settings.normalize_control_center();
@@ -305,6 +371,32 @@ mod tests {
         let mut defaults = Settings::default();
         defaults.normalize_control_center();
         assert!(defaults.cc_dock.is_none() && defaults.cc_cards.is_none());
+    }
+
+    #[test]
+    fn library_settings_keep_valid_entries() {
+        let mut settings = Settings {
+            rom_folders: vec![
+                " /home/u/ROMs/ ".into(),
+                "/home/u/ROMs".into(),
+                "relative/roms".into(),
+                "/".into(),
+                "/mnt/bad\nname".into(),
+            ],
+            emulator_choices: [
+                ("gba".to_owned(), "retroarch".to_owned()),
+                ("ps2".to_owned(), "nonsense".to_owned()),
+                ("atari".to_owned(), "retroarch".to_owned()),
+            ]
+            .into(),
+            ..Settings::default()
+        };
+        settings.normalize_library();
+        assert_eq!(settings.rom_folders, ["/home/u/ROMs", "/"]);
+        assert_eq!(
+            settings.emulator_choices.into_iter().collect::<Vec<_>>(),
+            [("gba".to_owned(), "retroarch".to_owned())]
+        );
     }
 }
 

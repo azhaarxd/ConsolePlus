@@ -34,6 +34,7 @@
   import SearchOverlay from "./lib/components/overlays/SearchOverlay.svelte";
   import GameStore from "./lib/components/overlays/GameStore.svelte";
   import StoreFront from "./lib/components/overlays/StoreFront.svelte";
+  import CloudHub from "./lib/components/overlays/CloudHub.svelte";
   import SettingsModal from "./lib/components/overlays/SettingsModal.svelte";
   import ToastStack from "./lib/components/overlays/ToastStack.svelte";
   import TrophiesModal from "./lib/components/overlays/TrophiesModal.svelte";
@@ -261,8 +262,10 @@
             <TrophiesModal />
           {:else if kind === "ps-store"}
             <GameStore />
-          {:else if kind === "ps-plus" || kind === "ps-now"}
-            <StoreFront {kind} />
+          {:else if kind === "ps-plus"}
+            <StoreFront kind="ps-plus" />
+          {:else if kind === "cloud"}
+            <CloudHub />
           {:else if kind === "game-info"}
             <PSStoreModal />
           {/if}

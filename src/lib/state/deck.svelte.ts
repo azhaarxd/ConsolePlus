@@ -25,6 +25,7 @@ import {
   type DesktopApp,
   activate_mock_home_events,
   add_game,
+  add_cloud_game,
   close_game,
   running_game,
   audio_state,
@@ -125,7 +126,7 @@ export type OverlayKind =
   | "trophies"
   | "ps-store"
   | "ps-plus"
-  | "ps-now"
+  | "cloud"
   | "explore-story"
   | "game-info"
   | null;
@@ -136,7 +137,7 @@ export type WelcomeWallpaper = "cobalt" | "golden" | "nebula" | "shapes" | "obsi
 export type HomeRibbonItem =
   | { id: "sys-store"; kind: "store"; title: string }
   | { id: "sys-explore"; kind: "explore"; title: string }
-  | { id: "ps-plus" | "ps-now"; kind: "service"; title: string }
+  | { id: "ps-plus" | "cloud"; kind: "service"; title: string }
   | { id: "sys-welcome"; kind: "welcome"; title: string }
   | { id: string; kind: "game"; title: string; game: Game; pinned: boolean }
   | { id: "sys-library"; kind: "library"; title: string };
@@ -487,7 +488,7 @@ class ConsolePlusStore {
   // Settings deep-link
   settingsInitialSection = $state<
     | "users" | "system" | "games" | "appearance" | "theme" | "network" | "integrations" | "controller" | "apps" | "displays"
-    | "modes" | "bluetooth" | "notifications" | "input" | "defaults" | "power" | "datetime" | "storage"
+    | "modes" | "bluetooth" | "notifications" | "input" | "defaults" | "power" | "datetime" | "storage" | "library"
     | "accessibility" | null
   >(null);
   settingsEditGameId = $state<string | null>(null);
@@ -524,7 +525,7 @@ class ConsolePlusStore {
         })
       ),
       { id: "ps-plus", kind: "service", title: "PlayStation Plus" },
-      { id: "ps-now", kind: "service", title: "PlayStation Now" },
+      { id: "cloud", kind: "service", title: "Cloud Gaming" },
       ...(this.showWelcomeOnHome ? [{ id: "sys-welcome", kind: "welcome", title: "Welcome" } as const] : []),
       { id: "sys-library", kind: "library", title: "Game Library" },
     ];
@@ -1295,7 +1296,7 @@ class ConsolePlusStore {
         | "controller"
         | "apps"
         | "displays"
-        | "modes" | "bluetooth" | "notifications" | "input" | "defaults" | "power" | "datetime" | "storage"
+        | "modes" | "bluetooth" | "notifications" | "input" | "defaults" | "power" | "datetime" | "storage" | "library"
         | "accessibility";
       editGameId?: string | null;
       dockId?: string;
@@ -1559,6 +1560,23 @@ class ConsolePlusStore {
     this.focusedGameId = created.id;
     this.focusedRibbonId = created.id;
     return created;
+  }
+
+  /** Adds a cloud title from its link; throws with the reason when the link is refused. */
+  async addCloudGame(service: string, title: string, link: string): Promise<Game> {
+    const created = await add_cloud_game(service, title, link);
+    this.games = [created, ...this.games.filter((g) => g.id !== created.id)];
+    this.pushToast({ title: "Added to your library", subtitle: created.title, kind: "info" });
+    return created;
+  }
+
+  /** Re-reads the library (after a rescan, say). */
+  async reloadGames(): Promise<void> {
+    try {
+      this.games = await get_games();
+    } catch (error) {
+      this.reportCommandError("Could not load the library", error);
+    }
   }
 
   async saveEditedGame(game: Game): Promise<Game> {

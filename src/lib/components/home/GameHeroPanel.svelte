@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { sourceLabel } from "../../gameSource";
   import { focusManager, focusable } from "../../focus.svelte";
   import { buildGameTrophies, deck } from "../../state/deck.svelte";
   import { playSelect } from "../../sound";
@@ -24,7 +25,7 @@
     if (t.includes("spider-man")) return "Be Greater.";
     if (t.includes("god of war")) return "In the end, there will be only chaos.";
     if (t.includes("red dead redemption")) return "Outlaws for Life.";
-    return "Full Game";
+    return sourceLabel(game);
   });
 
   const formattedHours = $derived.by(() => {
@@ -51,7 +52,7 @@
         
         <h1 class="game-title">{ribbonItem.title}</h1>
         <p class="game-tagline">
-          {ribbonItem.id === "ps-plus" ? "The PlayStation Plus Collection" : ribbonItem.id === "ps-now" ? "November on PlayStation Now" : "Explore games and collections."}
+          {ribbonItem.id === "ps-plus" ? "The PlayStation Plus Collection" : ribbonItem.id === "cloud" ? "GeForce NOW, Xbox Cloud Gaming, Amazon Luna and Boosteroid" : "Explore games and collections."}
         </p>
       </div>
 

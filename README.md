@@ -36,7 +36,25 @@ The release executable is `src-tauri/target/release/consoleplus`. The Tauri buil
 ## Game library
 
 - **God of War III Remastered.** Install Gow3Arch and open its launcher once to select and save your game dump. Console+ uses `gow3 --play` to launch the saved setup directly without opening the Gow3Arch launcher window. You can change that command in **Settings → Games** if you use a custom setup.
-- **Lutris.** Installed titles import on startup from the Lutris database, with `lutris -l -j --installed` as the native CLI fallback. Native entries launch as `lutris lutris:rungameid/<id>`. If native Lutris is already open, Console+ starts the URI in a private D-Bus session so the launch stays in its tracked cgroup. Games that depend on host-session portals may need Lutris closed before launch. Console+ tracks processes created by the launch. A game delegated to an already running external launcher can be outside the cgroup. Restart Console+ to import newly installed titles.
+- **Lutris.** Installed titles are imported from the Lutris database, with `lutris -l -j --installed` as the native CLI fallback.
+  - Native entries launch as `lutris lutris:rungameid/<id>`.
+  - If native Lutris is already open, Console+ starts the URI in a private D-Bus session so the launch stays in its tracked cgroup. Games that depend on host-session portals may need Lutris closed before launch.
+  - Console+ tracks processes created by the launch. A game delegated to an already running external launcher can be outside the cgroup.
+- **Steam.** Installed games are read from every library in `libraryfolders.vdf` (native Steam and the Flatpak), with play time from each account's `localconfig.vdf`. Proton, the Steam Linux Runtimes, redistributables and SteamVR are left out.
+  - Games start through the client (`steam -silent steam://rungameid/<id>`) and are followed by their window class, `steam_app_<id>`.
+  - If Steam isn't running, Console+ starts the client on its own first, so closing a game never closes Steam.
+  - The performance overlay isn't loaded into Steam games, because the game starts inside the Steam client. Use `mangohud %command%` in the game's Steam launch options instead.
+- **Emulated games.** Console+ adds a game for each ROM that an installed emulator can play.
+  - Known emulators, native or Flatpak: RetroArch (with the cores you have), Dolphin, PCSX2, DuckStation, PPSSPP, RPCS3, Ryujinx, Cemu, melonDS, mGBA and Azahar.
+  - ROM folders: `~/ROMs`, `~/roms`, `~/Emulation/roms` (EmuDeck's layout), `~/Games/ROMs`, Dolphin's game folders, `ROMs` on mounted drives, and folders you add in **Settings → Game Library Sources**.
+  - A ROM's console comes from the folder it's in (`gba`, `snes`, `psx`, `ps2`…), or from an extension only one console uses. Multi-disc games are played through their `.m3u` or `.cue`, and PlayStation 3 games are folders.
+  - Titles drop tags such as `(USA)` and `[!]`. IDs come from the ROM's path, so a game keeps its play time across rescans.
+  - **Settings → Game Library Sources** chooses the emulator for each console and rewrites the commands of games already added.
+  - A Flatpak emulator can only read folders it was given. The settings page shows which folders it can't read, and can grant read-only access (`flatpak override --user --filesystem=<folder>:ro`) when you confirm.
+- **Cloud gaming.** The **Cloud Gaming** tile on Home opens GeForce NOW, Xbox Cloud Gaming, Amazon Luna or Boosteroid.
+  - GeForce NOW and Xbox open in their own app when one is installed (the GeForce NOW Flatpak, or Greenlight). Otherwise they open as a web app in your browser, with a separate profile per service so each keeps its sign-in.
+  - **Add a Game** puts a cloud title in the library from its link. It opens straight into the game and is followed by the service's window class.
+- **Refreshing.** Console+ looks for new Lutris, Steam and emulated games every 30 seconds while the library is open, or straight away with **Look for New Games Now**. Imports only add games: one you remove stays removed, and one that disappears keeps its play time until you remove it.
 - **Gamescope.** Install it with `sudo pacman -S gamescope` if you want it. Enable it per game and enter its arguments in the game editor, for example `-W 1920 -H 1080 -f`. Console+ passes the game as the wrapped command.
 - **External drives.** Mount a drive using your file manager or udisks2. Console+ looks for native executables, launch scripts and Windows executables in traditional Wine and Lutris-style layouts. Choose **Add** on a discovery notification to save the entry. Check the suggested executable in Settings if a folder contains several. Discovered Wine commands use `wine` from your PATH. Edit the command if the game requires a different runner.
 

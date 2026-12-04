@@ -156,6 +156,7 @@ fn create(
             gamescope_args: None,
             art: Art::default(),
             last_played,
+            ..NewGame::default()
         },
         elapsed_ms: (seconds.max(0.0) * 1000.0).min(i64::MAX as f64) as i64,
     })

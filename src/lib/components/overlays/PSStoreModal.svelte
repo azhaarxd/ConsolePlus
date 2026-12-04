@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { sourceLabel } from "../../gameSource";
   import { focusable } from "../../focus.svelte";
   import { deck } from "../../state/deck.svelte";
   import ActionHints from "../common/ActionHints.svelte";
@@ -24,7 +25,7 @@
         </div>
         <div class="kv-row">
           <span>Source</span>
-          <strong>{infoGame.source.toUpperCase()}</strong>
+          <strong>{sourceLabel(infoGame)}</strong>
         </div>
         <div class="kv-row">
           <span>Total Playtime</span>

@@ -93,6 +93,7 @@ fn initialize(path: &Path) -> Result<()> {
         gamescope_args: None,
         art: Art::default(),
         last_played: None,
+        ..NewGame::default()
     };
     import(
         &tx,
@@ -284,6 +285,29 @@ pub fn import(db: &Connection, items: Vec<ImportGame>) -> Result<()> {
     Ok(())
 }
 
+/// Every game's stored data as saved, without fetched art merged in.
+pub fn raw_games(db: &Connection) -> Result<Vec<(String, NewGame)>> {
+    let mut stmt = db.prepare("SELECT id, data FROM games")?;
+    let rows = stmt.query_map([], |row| {
+        Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+    })?;
+    rows.map(|row| {
+        let (id, data) = row?;
+        Ok((id, serde_json::from_str(&data)?))
+    })
+    .collect()
+}
+
+/// Replaces a game's data as an importer computed it (its launch command, say), keeping the
+/// rest of the row.
+pub fn replace_data(db: &Connection, id: &str, data: &NewGame) -> Result<()> {
+    db.execute(
+        "UPDATE games SET data=?1 WHERE id=?2",
+        params![serde_json::to_string(data)?, id],
+    )?;
+    Ok(())
+}
+
 pub fn settings(db: &Connection) -> Result<Settings> {
     let stored: Option<String> = db
         .query_row("SELECT data FROM settings WHERE key='main'", [], |row| {
@@ -395,6 +419,7 @@ mod tests {
                 gamescope_args: None,
                 art: Art::default(),
                 last_played: None,
+                ..NewGame::default()
             })?],
         )?;
         drop(db);
@@ -408,10 +433,7 @@ mod tests {
     #[test]
     fn applies_only_pending_steps_and_rolls_back_a_failed_one() -> Result<()> {
         let mut db = Connection::open_in_memory()?;
-        let steps = [
-            "CREATE TABLE a (x INTEGER);",
-            "INSERT INTO a VALUES (1);",
-        ];
+        let steps = ["CREATE TABLE a (x INTEGER);", "INSERT INTO a VALUES (1);"];
         let tx = db.transaction()?;
         assert_eq!(run_migrations(&tx, &steps[..1])?, 1);
         tx.commit()?;
@@ -425,7 +447,11 @@ mod tests {
         let rows: i64 = db.query_row("SELECT COUNT(*) FROM a", [], |row| row.get(0))?;
         assert_eq!(rows, 1);
 
-        let broken = [steps[0], steps[1], "INSERT INTO a VALUES (2); INSERT INTO missing VALUES (3);"];
+        let broken = [
+            steps[0],
+            steps[1],
+            "INSERT INTO a VALUES (2); INSERT INTO missing VALUES (3);",
+        ];
         let tx = db.transaction()?;
         assert!(run_migrations(&tx, &broken).is_err());
         drop(tx);

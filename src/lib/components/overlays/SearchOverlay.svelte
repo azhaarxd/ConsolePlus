@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { sourceLabel } from "../../gameSource";
   import { onMount } from "svelte";
   import { focusManager, focusable } from "../../focus.svelte";
   import { deck } from "../../state/deck.svelte";
@@ -18,11 +19,11 @@
   const matchedResults = $derived.by(() => {
     const q = query.trim().toLowerCase();
     const gItems = deck.games
-      .filter((g) => !q || g.title.toLowerCase().includes(q) || g.source.includes(q))
+      .filter((g) => !q || g.title.toLowerCase().includes(q) || sourceLabel(g).toLowerCase().includes(q))
       .map((g) => ({
         id: g.id,
         title: g.title,
-        sub: g.source === "lutris" ? "Lutris" : "Full Game",
+        sub: sourceLabel(g),
         img: g.art.grid,
         kind: "game" as const,
       }));

@@ -46,10 +46,3 @@ export const plusLineup: ExploreStory = {
   body: "At the PS5 launch in November 2020, Bugsnax joined PlayStation Plus alongside the PS4 games Hollow Knight: Voidheart Edition and Middle-earth: Shadow of War.",
   image: "/console/plus-november.webp", background: "/console/plus-november.webp",
 };
-
-export const nowLineup: ExploreStory = {
-  title: "November on PlayStation Now",
-  summary: "F1 2020, Injustice 2 and RAGE 2",
-  body: "These three games headlined the November 2020 PlayStation Now lineup as the service arrived on PS5. Open Game Library to play titles installed on this computer.",
-  image: "/console/now-november.webp", background: "/console/now-november.webp",
-};

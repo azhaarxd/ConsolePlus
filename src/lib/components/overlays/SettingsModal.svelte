@@ -1,5 +1,7 @@
 <script lang="ts">
+  import { sourceLabel } from "../../gameSource";
   import DesktopSettings from "./DesktopSettings.svelte";
+  import LibrarySettings from "./LibrarySettings.svelte";
   import SystemSettings, { type SystemPage } from "./SystemSettings.svelte";
   import DeviceSettings from "./DeviceSettings.svelte";
   import ControllerSettings from "./ControllerSettings.svelte";
@@ -120,6 +122,7 @@
     { id: "power", title: "Power and Battery" },
     { id: "datetime", title: "Date and Time" },
     { id: "storage", title: "Storage" },
+    { id: "library", title: "Game Library Sources" },
     { id: "games", title: "Saved Data and Game/App Settings" },
     { id: "integrations", title: "Game Artwork" },
     { id: "system", title: "About" },
@@ -129,6 +132,7 @@
   let systemPage = $state<SystemSettings>();
   /** Accessories, while it shows controller setup. */
   let controllerPage = $state<ControllerSettings>();
+  let libraryPage = $state<LibrarySettings>();
 
   /** Pages drawn by SystemSettings. */
   const SYSTEM_PAGES: Partial<Record<Section, SystemPage>> = {
@@ -149,6 +153,7 @@
     power: "M3 8h15v8H3zM18 11h2v2h-2M6 10.5v3M9 10.5v3M12 10.5v3",
     datetime: "M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zM12 7.5V12l3 2",
     storage: "M4 6.5h16v4H4zM4 13.5h16v4H4zM7 8.5h.01M7 15.5h.01",
+    library: "M5 4.5h3.5v15H5zM10.5 4.5H14v15h-3.5zM16 5.6l3.3-.9 3.2 14.4-3.3.9z",
     accessibility: "M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zM12 7.3h.01M7.8 10.2l4.2 1 4.2-1M12 11.2v3l-2.2 3.4M12 14.2l2.2 3.4",
   };
 
@@ -358,7 +363,7 @@
       if (deck.overlay !== "settings") return;
       if (activeSubpage !== null) {
         ev.preventDefault();
-        if (systemPage?.back() || controllerPage?.back()) return;
+        if (systemPage?.back() || controllerPage?.back() || libraryPage?.back()) return;
         stepBackToCategories();
       }
     };
@@ -617,6 +622,13 @@
           }}>‹ Categories</button>
           {#key activeSubpage}<SystemSettings bind:this={systemPage} kind={SYSTEM_PAGES[activeSubpage]!} startRow={1} />{/key}
         </div>
+      {:else if activeSubpage === "library"}
+        <div class="narrow-pane">
+          <button class="ps-btn ps-focus" style="--focus-radius: 999px" use:focusable={{
+            id: "library-back", scope: "settings", zone: "settings-content", row: 0, col: 0, onSelect: stepBackToCategories,
+          }}>‹ Categories</button>
+          <LibrarySettings bind:this={libraryPage} startRow={1} />
+        </div>
       {:else if activeSubpage === "bluetooth"}
         <div class="narrow-pane">
           <button class="ps-btn ps-focus" style="--focus-radius: 999px" use:focusable={{
@@ -762,7 +774,7 @@
                   {/if}
                   <div class="item-meta">
                     <strong>{g.title}</strong>
-                    <span>{g.source} • {g.useGamescope ? "Gamescope" : "Wayland"}</span>
+                    <span>{sourceLabel(g)} • {g.useGamescope ? "Gamescope" : "Wayland"}</span>
                   </div>
                 </button>
               {/each}
@@ -798,6 +810,8 @@
                     row: 2,
                     col: 3,
                     onSelect: () => {
+                      // Steam, emulated and cloud games keep their source: it decides how they launch.
+                      if (!SOURCES.includes(formSource)) return;
                       playMove();
                       const nextIdx = (SOURCES.indexOf(formSource) + 1) % SOURCES.length;
                       formSource = SOURCES[nextIdx];
