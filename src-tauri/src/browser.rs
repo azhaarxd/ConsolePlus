@@ -219,7 +219,10 @@ mod tests {
 
         let no_widevine = [chromium.clone(), firefox.clone()];
         assert_eq!(choose(&no_widevine, true).unwrap().id, "firefox");
-        assert_eq!(choose(&[firefox.clone()], false).unwrap().id, "firefox");
+        assert_eq!(
+            choose(std::slice::from_ref(&firefox), false).unwrap().id,
+            "firefox"
+        );
         // Nothing can play DRM: still open something rather than nothing.
         assert_eq!(choose(&[chromium], true).unwrap().id, "chromium");
         assert!(choose(&[], false).is_none());

@@ -870,6 +870,8 @@ async fn find_native(
         })
 }
 
+// Each argument is one field of a web app's entry; a struct would only rename them.
+#[allow(clippy::too_many_arguments)]
 fn web_media(
     home: &Path,
     data_home: &Path,

@@ -153,8 +153,9 @@ pub struct ExternalDisplay {
     pub percent: Option<u8>,
 }
 
-static DETECTED: std::sync::Mutex<Option<(std::time::Instant, Vec<(u32, String)>)>> =
-    std::sync::Mutex::new(None);
+/// When the lights were last looked for, and what was found.
+type Detected = (std::time::Instant, Vec<(u32, String)>);
+static DETECTED: std::sync::Mutex<Option<Detected>> = std::sync::Mutex::new(None);
 
 /// The buses and names of the monitors `ddcutil detect --terse` lists as usable.
 fn parse_detect(text: &str) -> Vec<(u32, String)> {

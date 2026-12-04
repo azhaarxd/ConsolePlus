@@ -509,8 +509,9 @@ pub fn palette(bytes: &[u8]) -> Option<Palette> {
     })
 }
 
-static PALETTES: std::sync::Mutex<Option<std::collections::HashMap<(PathBuf, u64, u64), Palette>>> =
-    std::sync::Mutex::new(None);
+/// Palettes by file, modified time and size.
+type PaletteCache = std::collections::HashMap<(PathBuf, u64, u64), Palette>;
+static PALETTES: std::sync::Mutex<Option<PaletteCache>> = std::sync::Mutex::new(None);
 
 impl Artwork {
     /// The palette of a cached art file, given the URL the app shows it at. Only files in the

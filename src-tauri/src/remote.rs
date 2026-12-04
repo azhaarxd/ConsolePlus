@@ -218,9 +218,12 @@ pub struct Server {
     /// Bumped when a phone is removed, which ends every connection (the others reconnect).
     epoch: watch::Sender<u64>,
     dispatch: Box<dyn Fn(Command) + Send + Sync>,
-    asset: Box<dyn Fn(&str) -> Option<(Vec<u8>, String)> + Send + Sync>,
+    asset: AssetFn,
     changed: Box<dyn Fn() + Send + Sync>,
 }
+
+/// The built page's files: bytes and MIME type for a path.
+type AssetFn = Box<dyn Fn(&str) -> Option<(Vec<u8>, String)> + Send + Sync>;
 
 impl Server {
     pub fn new(
@@ -641,7 +644,7 @@ pub async fn start(app: &AppHandle) -> Result<()> {
             // The resolver answers unknown paths with index.html; only serve what was asked.
             let asset = asset_app.asset_resolver().get(path.to_owned())?;
             let html = asset.mime_type.starts_with("text/html");
-            (html == path.ends_with(".html")).then(|| (asset.bytes, asset.mime_type))
+            (html == path.ends_with(".html")).then_some((asset.bytes, asset.mime_type))
         },
         move || crate::emit(&changed_app, "remote:changed", ()),
     ));
