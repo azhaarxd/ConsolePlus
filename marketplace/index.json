@@ -1,0 +1,35 @@
+{
+  "consoleplusApi": 1,
+  "entries": [
+    {
+      "id": "clock-widget",
+      "kind": "plugin",
+      "name": "Clock",
+      "version": "1.0.0",
+      "author": "Console+",
+      "description": "A large clock with the date for Home and the Control Center. Select it to switch between 12 and 24 hours. An example plugin with no network access.",
+      "download": "https://raw.githubusercontent.com/azhaarxd/ConsolePlus/main/marketplace/dist/clock-widget-1.0.0.zip",
+      "sha256": "c96a6d2fb1219b9dc7f3691b5ab22ab1b3cc953c61c67de608fc754382435ba2",
+      "size": 2795,
+      "permissions": {
+        "network": []
+      },
+      "runsCode": true
+    },
+    {
+      "id": "aurora",
+      "kind": "theme",
+      "name": "Aurora",
+      "version": "1.0.0",
+      "author": "Console+",
+      "description": "Northern-lights greens and teals, softer corners, a calmer select sound and its own Home screen. An example of everything a theme can do.",
+      "download": "https://raw.githubusercontent.com/azhaarxd/ConsolePlus/main/marketplace/dist/aurora-1.0.0.zip",
+      "sha256": "4c17bc2af6dd1a53e157a3b80b4cb2918354a0ef3494adf8ced1ebed6c3f3066",
+      "size": 9697,
+      "permissions": {
+        "network": []
+      },
+      "runsCode": true
+    }
+  ]
+}

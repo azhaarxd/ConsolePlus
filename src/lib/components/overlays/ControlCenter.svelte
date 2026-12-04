@@ -3,6 +3,8 @@
   import { IS_MOCK } from "../../api";
   import { focusManager, focusable } from "../../focus.svelte";
   import { deck, MODES, type OnlinePresence } from "../../state/deck.svelte";
+  import { themes } from "../../state/themes.svelte";
+  import PluginWidget from "../theme/PluginWidget.svelte";
   import type { ConsoleMode } from "../../types";
   import { playBack, playSelect } from "../../sound";
   import ActionHints from "../common/ActionHints.svelte";
@@ -53,6 +55,8 @@
     }
     return cols;
   });
+  /** Where plugin widgets start: after every built-in card's columns. */
+  const cardColumns = $derived(cardIds.reduce((total, id) => total + CARD_WIDTH[id], 0));
   /** Dock spacing in design pixels: tighter when there are many items. */
   const dockStep = $derived(dockItems.length > 12 ? 100 : 116);
   const sheetOffset = $derived.by(() => {
@@ -456,6 +460,10 @@
             </div>
           </div>
         {/if}
+        {/each}
+        {#each themes.widgets("control-center") as item, index (item.key)}
+          <PluginWidget plugin={item.plugin} widget={item.widget} url={item.url} variant="portrait"
+            focus={{ id: `cc-plugin-${index}`, scope: "control-center", zone: "cc-cards", row: 0, col: cardColumns + index, downZone: "cc-dock" }} />
         {/each}
       </section>
     {:else}

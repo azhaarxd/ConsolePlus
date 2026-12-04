@@ -1,0 +1,9 @@
+/* Aurora's extra touches; theme.json's tokens do most of the work. A theme's stylesheet may
+   only use url() for its own images and fonts. */
+.play-pill {
+  letter-spacing: 0.02em;
+}
+
+.theme-wallpaper {
+  opacity: 0.85;
+}

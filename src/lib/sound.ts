@@ -29,6 +29,10 @@ const SFX_PATHS: Record<SfxKey, string> = {
 
 export const HOME_AMBIENT_URL = "/sfx/default/home-ambient.mp3";
 
+/** Sounds the active theme replaces (themes.svelte.ts), by name. */
+let themeSfx: Partial<Record<SfxKey, string>> = {};
+const sfxPath = (key: SfxKey) => themeSfx[key] ?? SFX_PATHS[key];
+
 let ctx: AudioContext | null = null;
 let masterGain: GainNode | null = null;
 let volumePercent = 75;
@@ -65,7 +69,7 @@ async function preloadSfxBuffers(audio: AudioContext): Promise<void> {
   const entries = Object.entries(SFX_PATHS) as Array<[SfxKey, string]>;
   await Promise.allSettled(
     entries.map(async ([key, path]) => {
-      const res = await fetch(path);
+      const res = await fetch(themeSfx[key] ?? path);
       if (!res.ok) return;
       const arr = await res.arrayBuffer();
       const decoded = await audio.decodeAudioData(arr);
@@ -558,7 +562,7 @@ export function playBootChime(): void {
 
   // Trigger genuine recorded PS5 startup sample (either decoded buffer or HTMLAudioElement if still decoding)
   if (!playBuffer("boot", 0.85, 1.0, 0.32)) {
-    const bootEl = new Audio(SFX_PATHS.boot);
+    const bootEl = new Audio(sfxPath("boot"));
     bootEl.volume = Math.min(1, (volumePercent / 100) * 0.65);
     setTimeout(() => {
       if (!suspendedForGame) bootEl.play().catch(() => {});
@@ -592,4 +596,16 @@ export function playBootChime(): void {
     osc.start(start);
     osc.stop(start + 5.85);
   });
+}
+
+/** Uses a theme's sounds (name to URL; empty for the built-in ones) and loads them again. */
+export function setThemeSounds(sounds: Record<string, string>): void {
+  const next: Partial<Record<SfxKey, string>> = {};
+  for (const key of Object.keys(SFX_PATHS) as SfxKey[]) {
+    if (sounds[key]) next[key] = sounds[key];
+  }
+  if (JSON.stringify(next) === JSON.stringify(themeSfx)) return;
+  themeSfx = next;
+  buffers.clear();
+  if (ctx) void preloadSfxBuffers(ctx);
 }

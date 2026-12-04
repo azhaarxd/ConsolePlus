@@ -222,6 +222,19 @@ pub struct Settings {
     /// The phone remote's web server (off until the user turns it on).
     #[serde(default)]
     pub phone_remote: bool,
+    /// The theme in use (an installed theme's ID), or none for the built-in look.
+    #[serde(default)]
+    pub theme: Option<String>,
+    /// Plugins turned on, by ID.
+    #[serde(default)]
+    pub plugins: Vec<String>,
+    /// Catalogs the marketplace reads (`index.json` addresses, https only).
+    #[serde(default = "default_catalogs")]
+    pub marketplace_catalogs: Vec<String>,
+}
+
+fn default_catalogs() -> Vec<String> {
+    vec![crate::themes::DEFAULT_CATALOG.to_owned()]
 }
 
 /// The Control Center's dock items and cards. Home and Power are always in the dock.
@@ -265,6 +278,29 @@ impl Settings {
 
     /// Keeps ROM folders to unique absolute paths, and emulator choices to known consoles
     /// and emulators.
+    /// Keeps the theme, plugin and catalog settings to valid IDs and https addresses.
+    pub fn normalize_themes(&mut self) {
+        use crate::themes::valid_id;
+        self.theme = self.theme.take().filter(|id| valid_id(id));
+        let mut seen = std::collections::HashSet::new();
+        self.plugins
+            .retain(|id| valid_id(id) && seen.insert(id.clone()));
+        self.plugins.truncate(32);
+        let mut seen = std::collections::HashSet::new();
+        self.marketplace_catalogs = std::mem::take(&mut self.marketplace_catalogs)
+            .into_iter()
+            .map(|url| url.trim().to_owned())
+            .filter(|url| {
+                url.len() <= 300
+                    && reqwest::Url::parse(url).is_ok_and(|parsed| {
+                        parsed.scheme() == "https" && parsed.host_str().is_some()
+                    })
+                    && seen.insert(url.clone())
+            })
+            .take(8)
+            .collect();
+    }
+
     pub fn normalize_library(&mut self) {
         let mut seen = std::collections::HashSet::new();
         self.rom_folders = std::mem::take(&mut self.rom_folders)
@@ -345,6 +381,9 @@ impl Default for Settings {
             emulator_choices: Default::default(),
             remote_mode: true,
             phone_remote: false,
+            theme: None,
+            plugins: Vec::new(),
+            marketplace_catalogs: default_catalogs(),
         }
     }
 }

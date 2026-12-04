@@ -161,6 +161,32 @@ sudo sh /usr/share/doc/consoleplus/sddm-theme/install.sh remove
   - **Who can connect.** Only addresses on the local network (private, link-local and loopback), only by IP address or `localhost` (so a web page can't reach it through DNS rebinding), and WebSockets only from the remote page itself. Phones are limited to 60 messages a second, and text and keys aren't typed while the session is locked.
   - The connection is plain HTTP, like most TV remotes: use it on a network you trust. A firewall must allow TCP port 8787 from the local network.
 
+## Themes and plugins
+
+Settings > Themes and Plugins changes how Console+ looks and adds widgets.
+
+- **Themes** set colours, corners and fonts, add a stylesheet, replace sounds and the Home
+  music, set wallpapers (images or looping video) and the startup colours, and can replace the
+  Home, Media or Apps screen with their own page.
+- **Plugins** add widgets to Home, the Control Center and the Media tab.
+- **Browse the Marketplace** lists what the catalogs offer (this repository's
+  [`marketplace/index.json`](marketplace/index.json) by default; add others under Catalogs).
+  Downloads are checked against the catalog's SHA-256 before they're installed. **Install from
+  a File…** takes a zip.
+- Theme screens and plugin widgets are web pages that run sandboxed: no access to your files,
+  to Console+ or to the network, except the hosts a plugin lists, which you see before turning it
+  on. They can only ask Console+ for a few things (open a game, an app or a menu, play a sound).
+- If a theme's screen doesn't start, the built-in one is shown. Hold **PS and Options for 3
+  seconds** to go back to the built-in theme at any time.
+- Themes and plugins are kept in `~/.local/share/consoleplus/themes` and `plugins`.
+
+On Home, the background and the Play button's glow take their colour from the selected game's
+art.
+
+To make one, see [docs/THEMES.md](docs/THEMES.md), [docs/PLUGINS.md](docs/PLUGINS.md) and
+[marketplace/README.md](marketplace/README.md). The examples are in
+[`marketplace/packages`](marketplace/packages).
+
 ## Troubleshooting and verification
 
 - If a launch fails, check the existing UI toast. Game output goes to the user journal. Use `journalctl --user -u 'consoleplus-game-*' -n 100` for recent output. Run Console+ from a terminal to see startup errors.

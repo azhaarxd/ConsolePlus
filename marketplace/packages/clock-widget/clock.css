@@ -1,0 +1,8 @@
+:root { color-scheme: dark; font-family: "Inter", system-ui, sans-serif; color: #f4f6ff; }
+html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; }
+body { display: grid; place-items: center; background: radial-gradient(ellipse at 30% 0%, #ffffff1a, transparent 60%); }
+main { text-align: center; }
+.time { margin: 0; font-size: 72px; font-weight: 300; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+.date { margin: 6px 0 0; font-size: 20px; color: #c8cbe0; }
+body.tall .time { font-size: 58px; }
+body.tall main { display: grid; gap: 12px; }

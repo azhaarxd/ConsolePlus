@@ -10,6 +10,7 @@
   import { startField } from "../../graphics/startupField";
   import { wakePalette } from "../../graphics/wakePalettes";
   import { deck } from "../../state/deck.svelte";
+  import { themes } from "../../state/themes.svelte";
 
   let { effects }: { effects: "full" | "reduced" | "off" } = $props();
 
@@ -20,7 +21,8 @@
 
   // Only a fresh start with full effects plays the reveal; otherwise the backdrop is shown at once.
   const reveal = untrack(() => deck.stage === "boot" && effects === "full");
-  const palette = $derived(wakePalette(deck.settings.wakeTheme));
+  // A theme can set these colours; otherwise Settings > Wake Screen Colours does.
+  const palette = $derived(themes.backdrop ?? wakePalette(deck.settings.wakeTheme));
   const phase = $derived(deck.stage === "boot" ? "wake" : deck.stage === "main" ? "settled" : "profile");
   const paused = $derived(!deck.windowRevealed || deck.sessionLocked);
 

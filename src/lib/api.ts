@@ -237,7 +237,11 @@ let mockSystemStatus: SystemStatus = {
   },
 };
 
+/** The catalog Console+ starts with (themes.rs DEFAULT_CATALOG). */
+const DEFAULT_CATALOG = "https://raw.githubusercontent.com/azhaarxd/ConsolePlus/main/marketplace/index.json";
+
 const DEFAULT_SETTINGS: Settings = {
+  marketplaceCatalogs: [DEFAULT_CATALOG],
   accentColor: "#0070d1",
   soundVolume: 75,
   steamGridDbKey: "",
@@ -1481,4 +1485,177 @@ export async function remove_remote_device(id: string): Promise<RemoteState> {
   if (!IS_MOCK) return invoke("remove_remote_device", { id });
   mockRemote.devices = mockRemote.devices.filter((device) => device.id !== id);
   return mockRemoteState();
+}
+
+// --- Themes, plugins and the marketplace ---
+
+export type PackageKind = "theme" | "plugin";
+export type ThemeBackdrop = { ribbons: [string, string]; highlight: string; base: [string, string, string, string] };
+export type ThemeManifest = {
+  consoleplusApi: number;
+  id: string;
+  name: string;
+  version: string;
+  author?: string;
+  description?: string;
+  tokens: Record<string, string>;
+  fonts: { family: string; src: string; weight?: string; style?: string }[];
+  sounds: Record<string, string>;
+  wallpapers: Partial<Record<"home" | "media" | "apps", string>>;
+  backdrop?: ThemeBackdrop;
+  css?: string;
+  screens: Partial<Record<"home" | "media" | "apps", string>>;
+};
+export type PluginWidget = { slot: "home" | "control-center" | "media"; entry: string; title: string };
+export type PluginManifest = {
+  consoleplusApi: number;
+  id: string;
+  name: string;
+  version: string;
+  author?: string;
+  description?: string;
+  widgets: PluginWidget[];
+  permissions: { network: string[] };
+};
+export type Packages = {
+  themes: ThemeManifest[];
+  plugins: PluginManifest[];
+  broken: { kind: PackageKind; folder: string; error: string }[];
+};
+export type InstalledPackage = {
+  kind: PackageKind;
+  id: string;
+  name: string;
+  version: string;
+  permissions: { network: string[] };
+  runsCode: boolean;
+};
+export type MarketEntry = {
+  id: string;
+  kind: PackageKind;
+  name: string;
+  version: string;
+  author?: string;
+  description?: string;
+  screenshots: string[];
+  download: string;
+  sha256: string;
+  size?: number | null;
+  permissions: { network: string[] };
+  runsCode: boolean;
+  catalog: string;
+  installed?: string | null;
+  update: boolean;
+};
+export type Marketplace = { entries: MarketEntry[]; problems: string[] };
+
+/** Where a package's files are served from (a sandboxed scheme; the preview uses the repo's examples). */
+export function packageBase(kind: PackageKind, id: string): string {
+  if (IS_MOCK) return `/marketplace/packages/${id}/`;
+  return `consoleplus-theme://localhost/${kind === "theme" ? "themes" : "plugins"}/${id}/`;
+}
+
+/** The repo's example packages stand in for installed ones in the preview. */
+const MOCK_PACKAGES: { kind: PackageKind; id: string }[] = [
+  { kind: "theme", id: "aurora" },
+  { kind: "plugin", id: "clock-widget" },
+];
+const mockInstalled = new Set<string>();
+async function mockManifest<T>(kind: PackageKind, id: string): Promise<T> {
+  const response = await fetch(`${packageBase(kind, id)}${kind === "theme" ? "theme" : "plugin"}.json`);
+  if (!response.ok) throw new Error(`The example ${id} is missing.`);
+  return response.json() as Promise<T>;
+}
+
+export async function packages(): Promise<Packages> {
+  if (!IS_MOCK) return invoke("packages");
+  const result: Packages = { themes: [], plugins: [], broken: [] };
+  for (const entry of MOCK_PACKAGES.filter((known) => mockInstalled.has(known.id))) {
+    if (entry.kind === "theme") result.themes.push(await mockManifest<ThemeManifest>("theme", entry.id));
+    else result.plugins.push(await mockManifest<PluginManifest>("plugin", entry.id));
+  }
+  return result;
+}
+
+export async function theme_style(id: string): Promise<string> {
+  if (!IS_MOCK) return invoke("theme_style", { id });
+  const theme = await mockManifest<ThemeManifest>("theme", id);
+  const base = packageBase("theme", id);
+  const fonts = (theme.fonts ?? []).map((font) =>
+    `@font-face { font-family: "${font.family}"; src: url("${base}${font.src}"); font-weight: ${font.weight ?? "normal"}; }\n`).join("");
+  if (!theme.css) return fonts;
+  const css = await (await fetch(base + theme.css)).text();
+  return fonts + css.replace(/url\(\s*['"]?([^'")]+)['"]?\s*\)/g, (_, path: string) => `url("${base}${path}")`);
+}
+
+export async function marketplace(): Promise<Marketplace> {
+  if (!IS_MOCK) return invoke("marketplace");
+  const entries: MarketEntry[] = [];
+  for (const entry of MOCK_PACKAGES) {
+    const manifest = await mockManifest<ThemeManifest & PluginManifest>(entry.kind, entry.id);
+    entries.push({
+      id: manifest.id, kind: entry.kind, name: manifest.name, version: manifest.version, author: manifest.author,
+      description: manifest.description, screenshots: [], download: `https://example.invalid/${manifest.id}.zip`,
+      sha256: "0".repeat(64), permissions: manifest.permissions ?? { network: [] },
+      runsCode: entry.kind === "plugin" || Object.keys(manifest.screens ?? {}).length > 0,
+      catalog: DEFAULT_CATALOG,
+      installed: mockInstalled.has(entry.id) ? manifest.version : null, update: false,
+    });
+  }
+  return { entries, problems: [] };
+}
+
+export async function install_from_catalog(catalog: string, kind: PackageKind, id: string): Promise<InstalledPackage> {
+  if (!IS_MOCK) return invoke("install_from_catalog", { catalog, kind, id });
+  const manifest = await mockManifest<ThemeManifest & PluginManifest>(kind, id);
+  mockInstalled.add(id);
+  return {
+    kind, id, name: manifest.name, version: manifest.version, permissions: manifest.permissions ?? { network: [] },
+    runsCode: kind === "plugin" || Object.keys(manifest.screens ?? {}).length > 0,
+  };
+}
+
+export async function install_package_file(path: string): Promise<InstalledPackage> {
+  if (!IS_MOCK) return invoke("install_package_file", { path });
+  const known = MOCK_PACKAGES.find((entry) => path.endsWith(`/${entry.id}.zip`));
+  if (!known) throw new Error("The preview can install aurora.zip or clock-widget.zip.");
+  return install_from_catalog("", known.kind, known.id);
+}
+
+export async function remove_package(kind: PackageKind, id: string): Promise<void> {
+  if (!IS_MOCK) return invoke("remove_package", { kind, id });
+  mockInstalled.delete(id);
+}
+
+export type ArtPalette = { accent: string; base: string; deep: string };
+/** Colours from a game's art. The preview reads its own example art with a canvas. */
+export async function art_palette(url: string): Promise<ArtPalette | null> {
+  if (!IS_MOCK) return invoke("art_palette", { url });
+  try {
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 32;
+    const context = canvas.getContext("2d", { willReadFrequently: true });
+    if (!context) return null;
+    context.drawImage(image, 0, 0, 32, 32);
+    const pixels = context.getImageData(0, 0, 32, 32).data;
+    let best: [number, number, number] = [40, 60, 120];
+    let bestScore = -1;
+    const totals = [0, 0, 0];
+    for (let i = 0; i < pixels.length; i += 4) {
+      const [r, g, b] = [pixels[i], pixels[i + 1], pixels[i + 2]];
+      totals[0] += r; totals[1] += g; totals[2] += b;
+      const chroma = Math.max(r, g, b) - Math.min(r, g, b);
+      if (chroma > bestScore) { bestScore = chroma; best = [r, g, b]; }
+    }
+    const count = pixels.length / 4;
+    const mean = totals.map((total) => Math.round(total / count));
+    const hex = (rgb: number[], scale: number) =>
+      "#" + rgb.map((value) => Math.round(Math.min(255, value * scale)).toString(16).padStart(2, "0")).join("");
+    return { accent: hex(best, 1), base: hex(mean, 0.45), deep: hex(mean, 0.12) };
+  } catch {
+    return null;
+  }
 }

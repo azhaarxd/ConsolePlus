@@ -1,0 +1,215 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/azhaarxd/ConsolePlus/main/marketplace/schema/theme.schema.json",
+  "title": "Console+ theme (theme.json)",
+  "type": "object",
+  "required": [
+    "consoleplusApi",
+    "id",
+    "name",
+    "version"
+  ],
+  "properties": {
+    "consoleplusApi": {
+      "const": 1,
+      "description": "The Console+ API this package is made for."
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{1,47}$",
+      "description": "Unique and permanent: 2 to 48 lowercase letters, digits and dashes."
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 40
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^\\d{1,6}\\.\\d{1,6}\\.\\d{1,6}$",
+      "description": "major.minor.patch; raise it for every release."
+    },
+    "author": {
+      "type": "string",
+      "maxLength": 60
+    },
+    "description": {
+      "type": "string",
+      "maxLength": 300
+    },
+    "tokens": {
+      "type": "object",
+      "description": "Design tokens (CSS custom properties). No url() or images.",
+      "propertyNames": {
+        "enum": [
+          "--accent",
+          "--accent-rgb",
+          "--bg-card",
+          "--bg-card-hover",
+          "--bg-deep",
+          "--bg-elevated",
+          "--bg-pill-focus",
+          "--bg-pill-rest",
+          "--bg-sheet",
+          "--bg-smoke",
+          "--border-bright",
+          "--border-subtle",
+          "--fg",
+          "--fg-rgb",
+          "--focus-ring-color",
+          "--focus-ring-width",
+          "--font-ui",
+          "--ps-amber",
+          "--ps-blue",
+          "--ps-blue-deep",
+          "--ps-cyan",
+          "--ps-danger",
+          "--ps-online",
+          "--ps-void",
+          "--radius-lg",
+          "--radius-md",
+          "--radius-pill",
+          "--radius-sm",
+          "--shade-rgb",
+          "--system-wall",
+          "--text-muted",
+          "--text-primary",
+          "--text-secondary"
+        ]
+      },
+      "additionalProperties": {
+        "type": "string",
+        "maxLength": 120,
+        "pattern": "^[A-Za-z0-9 #.,%()\\-+/\\\"]+$"
+      }
+    },
+    "fonts": {
+      "type": "array",
+      "maxItems": 8,
+      "items": {
+        "type": "object",
+        "required": [
+          "family",
+          "src"
+        ],
+        "properties": {
+          "family": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9 _-]{1,40}$"
+          },
+          "src": {
+            "type": "string",
+            "pattern": "^(?!/)([A-Za-z0-9_-][A-Za-z0-9._-]*)(/[A-Za-z0-9_-][A-Za-z0-9._-]*)*\\.(woff|woff2|ttf|otf)$",
+            "maxLength": 200,
+            "description": "A file in the package, relative to the manifest."
+          },
+          "weight": {
+            "type": "string",
+            "pattern": "^(normal|bold|\\d{3}( \\d{3})*)$"
+          },
+          "style": {
+            "enum": [
+              "normal",
+              "italic"
+            ]
+          }
+        }
+      }
+    },
+    "sounds": {
+      "type": "object",
+      "propertyNames": {
+        "enum": [
+          "nav",
+          "select",
+          "back",
+          "tab",
+          "ccOpen",
+          "ccClose",
+          "notify",
+          "launch",
+          "boot",
+          "ambient"
+        ]
+      },
+      "additionalProperties": {
+        "type": "string",
+        "pattern": "^(?!/)([A-Za-z0-9_-][A-Za-z0-9._-]*)(/[A-Za-z0-9_-][A-Za-z0-9._-]*)*\\.(wav|ogg|mp3)$",
+        "maxLength": 200,
+        "description": "A file in the package, relative to the manifest."
+      }
+    },
+    "wallpapers": {
+      "type": "object",
+      "propertyNames": {
+        "enum": [
+          "home",
+          "media",
+          "apps"
+        ]
+      },
+      "additionalProperties": {
+        "type": "string",
+        "pattern": "^(?!/)([A-Za-z0-9_-][A-Za-z0-9._-]*)(/[A-Za-z0-9_-][A-Za-z0-9._-]*)*\\.(png|jpg|jpeg|webp|gif|svg|webm|mp4)$",
+        "maxLength": 200,
+        "description": "A file in the package, relative to the manifest."
+      }
+    },
+    "backdrop": {
+      "type": "object",
+      "required": [
+        "ribbons",
+        "highlight",
+        "base"
+      ],
+      "description": "The startup screen's colours.",
+      "properties": {
+        "ribbons": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^#[0-9a-fA-F]{6}$"
+          },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "highlight": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$"
+        },
+        "base": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^#[0-9a-fA-F]{6}$"
+          },
+          "minItems": 4,
+          "maxItems": 4
+        }
+      }
+    },
+    "css": {
+      "type": "string",
+      "pattern": "^(?!/)([A-Za-z0-9_-][A-Za-z0-9._-]*)(/[A-Za-z0-9_-][A-Za-z0-9._-]*)*\\.(css)$",
+      "maxLength": 200,
+      "description": "A file in the package, relative to the manifest."
+    },
+    "screens": {
+      "type": "object",
+      "description": "Pages that replace a screen; they run sandboxed.",
+      "propertyNames": {
+        "enum": [
+          "home",
+          "media",
+          "apps"
+        ]
+      },
+      "additionalProperties": {
+        "type": "string",
+        "pattern": "^(?!/)([A-Za-z0-9_-][A-Za-z0-9._-]*)(/[A-Za-z0-9_-][A-Za-z0-9._-]*)*\\.(html)$",
+        "maxLength": 200,
+        "description": "A file in the package, relative to the manifest."
+      }
+    }
+  }
+}
