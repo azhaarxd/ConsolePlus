@@ -35,6 +35,7 @@
   import GameStore from "./lib/components/overlays/GameStore.svelte";
   import StoreFront from "./lib/components/overlays/StoreFront.svelte";
   import CloudHub from "./lib/components/overlays/CloudHub.svelte";
+  import MediaLibrary from "./lib/components/media/MediaLibrary.svelte";
   import SettingsModal from "./lib/components/overlays/SettingsModal.svelte";
   import ToastStack from "./lib/components/overlays/ToastStack.svelte";
   import Statistics from "./lib/components/overlays/Statistics.svelte";
@@ -269,6 +270,8 @@
             <StoreFront kind="ps-plus" />
           {:else if kind === "cloud"}
             <CloudHub />
+          {:else if kind === "media-library"}
+            <MediaLibrary />
           {:else if kind === "game-info"}
             <PSStoreModal />
           {/if}

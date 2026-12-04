@@ -8,10 +8,12 @@ export default defineConfig({
   plugins: [svelte()],
   build: {
     rollupOptions: {
-      // The console, and the keyboard window that types into apps in boxes.
+      // The console, the keyboard window that types into apps in boxes, and the phone
+      // remote page (served to phones by remote.rs, never opened in the app).
       input: {
         main: fileURLToPath(new URL("./index.html", import.meta.url)),
         osk: fileURLToPath(new URL("./osk.html", import.meta.url)),
+        remote: fileURLToPath(new URL("./remote.html", import.meta.url)),
       },
     },
   },

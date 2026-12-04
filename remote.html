@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no" />
+    <meta name="theme-color" content="#0b0d14" />
+    <meta name="color-scheme" content="dark" />
+    <title>Console+ Remote</title>
+    <link rel="icon" href="data:," />
+  </head>
+  <body>
+    <main id="pair" hidden>
+      <h1>Console+ Remote</h1>
+      <p>On your Console+, open Settings, then Media and Phone Remote, and choose <strong>Pair a Phone</strong>. Enter the PIN it shows.</p>
+      <form id="pair-form" autocomplete="off">
+        <label>PIN <input id="pin" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required /></label>
+        <label>This phone's name <input id="name" maxlength="40" placeholder="Phone" /></label>
+        <button type="submit" class="wide">Pair</button>
+      </form>
+      <p id="pair-error" class="error" role="alert"></p>
+    </main>
+
+    <main id="remote" hidden>
+      <header>
+        <span id="status" class="status" role="status">Connecting…</span>
+        <button id="unpair" class="link" type="button">Unpair</button>
+      </header>
+
+      <div id="panel-buttons" class="panel">
+        <div class="row three">
+          <button data-button="create" type="button">Create</button>
+          <button id="ps" class="ps" type="button" aria-label="PS button (hold for Home)">PS</button>
+          <button data-button="options" type="button">Options</button>
+        </div>
+        <div class="row two">
+          <button data-button="l1" type="button">L1</button>
+          <button data-button="r1" type="button">R1</button>
+        </div>
+        <div class="dpad" role="group" aria-label="Directions">
+          <button data-button="up" class="up" type="button" aria-label="Up">▲</button>
+          <button data-button="left" class="left" type="button" aria-label="Left">◀</button>
+          <button data-button="cross" class="ok" type="button" aria-label="Select">OK</button>
+          <button data-button="right" class="right" type="button" aria-label="Right">▶</button>
+          <button data-button="down" class="down" type="button" aria-label="Down">▼</button>
+        </div>
+        <div class="face" role="group" aria-label="Face buttons">
+          <button data-button="triangle" class="north" type="button" aria-label="Triangle">△</button>
+          <button data-button="square" class="west" type="button" aria-label="Square">□</button>
+          <button data-button="circle" class="east" type="button" aria-label="Circle (Back)">○</button>
+          <button data-button="cross" class="south" type="button" aria-label="Cross">✕</button>
+        </div>
+      </div>
+
+      <div id="panel-media" class="panel" hidden>
+        <div class="row three">
+          <button data-media="prev" type="button" aria-label="Previous">⏮</button>
+          <button data-media="toggle" class="big" type="button" aria-label="Play or Pause">⏯</button>
+          <button data-media="next" type="button" aria-label="Next">⏭</button>
+        </div>
+        <p class="label">Volume</p>
+        <div class="row two">
+          <button data-volume="-5" type="button" aria-label="Volume down">−</button>
+          <button data-volume="5" type="button" aria-label="Volume up">+</button>
+        </div>
+      </div>
+
+      <div id="panel-type" class="panel" hidden>
+        <form id="type-form" autocomplete="off">
+          <input id="text" maxlength="500" placeholder="Type here, then Send" autocapitalize="off" autocorrect="off" spellcheck="false" />
+          <button type="submit">Send</button>
+        </form>
+        <p class="label">Types into whatever has focus: Console+'s search, or an app in front.</p>
+        <div class="row three">
+          <button data-key="BackSpace" type="button">⌫ Delete</button>
+          <button data-key="Tab" type="button">Tab</button>
+          <button data-key="Return" type="button">Enter ⏎</button>
+        </div>
+      </div>
+
+      <nav class="tabs" aria-label="Remote panels">
+        <button data-panel="buttons" class="current" type="button">Buttons</button>
+        <button data-panel="media" type="button">Media</button>
+        <button data-panel="type" type="button">Type</button>
+      </nav>
+    </main>
+    <script type="module" src="/src/remote.ts"></script>
+  </body>
+</html>

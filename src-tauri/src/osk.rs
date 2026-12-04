@@ -157,6 +157,19 @@ async fn wtype(args: &[&str], input: Option<&str>) -> Result<()> {
     }
 }
 
+/// Types text into the focused window (the phone remote uses this).
+pub(crate) async fn type_text(text: &str) -> Result<()> {
+    if text.is_empty() {
+        return Ok(());
+    }
+    wtype(&["-"], Some(text)).await
+}
+
+/// Presses one key (an X keysym name) in the focused window.
+pub(crate) async fn press_key(keysym: &str) -> Result<()> {
+    wtype(&["-k", keysym], None).await
+}
+
 #[tauri::command]
 pub async fn osk_type(text: String) -> Result<()> {
     if !is_open() || text.is_empty() {

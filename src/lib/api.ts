@@ -158,8 +158,22 @@ const mockMediaApps: MediaApp[] = [
   {
     id: "youtube",
     name: "YouTube",
-    launchCmd: "chromium --app=https://www.youtube.com/tv",
+    launchCmd: "chromium --kiosk --app=https://www.youtube.com/tv",
     icon: "/mock-art/media-youtube.svg",
+    kind: "web",
+    url: "https://www.youtube.com/tv",
+    windowClass: "consoleplus-youtube",
+    remoteKeys: true,
+  },
+  {
+    id: "netflix",
+    name: "Netflix",
+    launchCmd: "chromium --kiosk --app=https://www.netflix.com/browse",
+    kind: "web",
+    url: "https://www.netflix.com/browse",
+    drm: true,
+    windowClass: "consoleplus-netflix",
+    remoteKeys: true,
   },
   {
     id: "jellyfin",
@@ -181,18 +195,30 @@ const mockTracks: NonNullable<NowPlaying>[] = [
     artist: "Kairo & The Synth Collective",
     art: "/mock-art/album-stratosphere.svg",
     playing: true,
+    player: "Spotify",
+    positionMs: 42000,
+    lengthMs: 214000,
+    canSeek: true,
   },
   {
     title: "Midnight Over Neo-Kyoto",
     artist: "Nori Takahashi",
     art: "/mock-art/album-kyoto.svg",
     playing: true,
+    player: "Spotify",
+    positionMs: 42000,
+    lengthMs: 251000,
+    canSeek: true,
   },
   {
     title: "Glass Cathedral",
     artist: "Vespera",
     art: "/mock-art/album-cathedral.svg",
     playing: true,
+    player: "Spotify",
+    positionMs: 42000,
+    lengthMs: 198000,
+    canSeek: true,
   },
 ];
 
@@ -1325,4 +1351,134 @@ export async function add_cloud_game(service: string, title: string, link: strin
   };
   mockGames = [created, ...mockGames];
   return structuredClone(created);
+}
+
+// --- Local media and players ---
+
+export type MediaFile = {
+  id: string;
+  kind: "video" | "music";
+  path: string;
+  title: string;
+  artist?: string;
+  album?: string;
+  durationMs?: number;
+  art?: string;
+  modified: number;
+};
+export type MediaLibrary = {
+  videos: MediaFile[];
+  music: MediaFile[];
+  folders: string[];
+  videoPlayer?: "mpv" | "vlc" | null;
+};
+const mockMediaLibrary: MediaLibrary = {
+  videos: [
+    { id: "v1", kind: "video", path: "/home/you/Videos/Mountain Trip 2024.mkv", title: "Mountain Trip 2024", modified: 1795000000 },
+    { id: "v2", kind: "video", path: "/home/you/Videos/Birthday.mp4", title: "Birthday", modified: 1794000000 },
+  ],
+  music: [
+    { id: "m1", kind: "music", path: "/home/you/Music/Glass Coast/Stratosphere Pulse.flac", title: "Stratosphere Pulse",
+      artist: "Glass Coast", album: "Low Orbit", durationMs: 214000, art: "/mock-art/album-kyoto.svg", modified: 1793000000 },
+    { id: "m2", kind: "music", path: "/home/you/Music/Glass Coast/Tidal Lights.flac", title: "Tidal Lights",
+      artist: "Glass Coast", album: "Low Orbit", durationMs: 188000, modified: 1793000000 },
+  ],
+  folders: ["/home/you/Videos", "/home/you/Music"],
+  videoPlayer: "mpv",
+};
+export const media_library = (): Promise<MediaLibrary> => IS_MOCK
+  ? Promise.resolve(structuredClone(mockMediaLibrary)) : invoke("media_library");
+export async function play_video(path: string): Promise<void> {
+  if (!IS_MOCK) return invoke("play_video", { path });
+  console.info("[mock] play video", path);
+}
+/** Silence as long as a track, so the preview's player counts time like a real one. */
+function mockSilence(ms: number): string {
+  const rate = 8000;
+  const samples = Math.round((ms / 1000) * rate);
+  const bytes = new Uint8Array(44 + samples).fill(128);
+  const view = new DataView(bytes.buffer);
+  const text = (at: number, value: string) => [...value].forEach((c, i) => view.setUint8(at + i, c.charCodeAt(0)));
+  text(0, "RIFF"); view.setUint32(4, 36 + samples, true); text(8, "WAVEfmt ");
+  view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true);
+  view.setUint32(24, rate, true); view.setUint32(28, rate, true); view.setUint16(32, 1, true);
+  view.setUint16(34, 8, true); text(36, "data"); view.setUint32(40, samples, true);
+  return URL.createObjectURL(new Blob([bytes], { type: "audio/wav" }));
+}
+/** Where the in-app player loads a music file from. */
+export const music_url = (path: string): Promise<string> => IS_MOCK
+  ? Promise.resolve(mockSilence(mockMediaLibrary.music.find((file) => file.path === path)?.durationMs ?? 30_000))
+  : invoke("music_url", { path });
+
+export async function media_seek(offsetMs: number): Promise<void> {
+  if (!IS_MOCK) return invoke("media_seek", { offsetMs });
+  if (mockNowPlaying) {
+    const position = Math.max(0, (mockNowPlaying.positionMs ?? 0) + offsetMs);
+    mockNowPlaying = { ...mockNowPlaying, positionMs: position };
+    emitMock("media:nowPlaying", structuredClone(mockNowPlaying));
+  }
+}
+export type MediaPlayerInfo = { name: string; identity: string; playing: boolean; chosen: boolean };
+let mockChosenPlayer: string | null = null;
+export async function media_players(): Promise<MediaPlayerInfo[]> {
+  if (!IS_MOCK) return invoke("media_players");
+  return ["org.mpris.MediaPlayer2.spotify", "org.mpris.MediaPlayer2.firefox.instance_1_42"].map((name, index) => ({
+    name, identity: index === 0 ? "Spotify" : "Mozilla Firefox", playing: index === 0, chosen: mockChosenPlayer === name,
+  }));
+}
+export async function set_media_player(name: string | null): Promise<void> {
+  if (!IS_MOCK) return invoke("set_media_player", { name });
+  mockChosenPlayer = name;
+}
+
+// --- Phone remote ---
+
+export type RemoteDevice = { id: string; name: string; added: string; lastSeen?: string | null };
+export type RemoteState = {
+  enabled: boolean;
+  running: boolean;
+  url?: string | null;
+  qrSvg?: string | null;
+  pin?: string | null;
+  pinSeconds?: number | null;
+  devices: RemoteDevice[];
+  error?: string | null;
+};
+const MOCK_QR = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 29 29"><rect width="29" height="29" fill="#fff"/><path d="M2 2h7v7H2zM20 2h7v7h-7zM2 20h7v7H2zM12 12h5v5h-5z" fill="#000"/></svg>';
+const mockRemote: RemoteState = { enabled: false, running: false, devices: [] };
+function mockRemoteState(): RemoteState {
+  const running = mockRemote.enabled;
+  return structuredClone({
+    ...mockRemote,
+    running,
+    url: running ? "http://192.168.1.20:8787/" : null,
+    qrSvg: running ? MOCK_QR : null,
+  });
+}
+export const remote_state = (): Promise<RemoteState> => IS_MOCK
+  ? Promise.resolve(mockRemoteState()) : invoke("remote_state");
+export async function set_phone_remote(enabled: boolean): Promise<RemoteState> {
+  if (!IS_MOCK) return invoke("set_phone_remote", { enabled });
+  mockRemote.enabled = enabled;
+  if (!enabled) { mockRemote.pin = null; mockRemote.pinSeconds = null; }
+  return mockRemoteState();
+}
+export async function start_remote_pairing(): Promise<RemoteState> {
+  if (!IS_MOCK) return invoke("start_remote_pairing");
+  if (!mockRemote.enabled) throw new Error("Turn the phone remote on first.");
+  mockRemote.pin = "482913";
+  mockRemote.pinSeconds = 300;
+  // The preview pairs a phone a moment later.
+  setTimeout(() => {
+    mockRemote.pin = null;
+    mockRemote.pinSeconds = null;
+    mockRemote.devices = [...mockRemote.devices, { id: "phone-" + Date.now(), name: "Pixel", added: new Date().toISOString() }];
+    emitMock("remote:changed", null);
+  }, 2500);
+  return mockRemoteState();
+}
+export async function remove_remote_device(id: string): Promise<RemoteState> {
+  if (!IS_MOCK) return invoke("remove_remote_device", { id });
+  mockRemote.devices = mockRemote.devices.filter((device) => device.id !== id);
+  return mockRemoteState();
 }

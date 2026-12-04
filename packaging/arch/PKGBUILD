@@ -10,7 +10,7 @@ options=('!lto' '!debug')
 depends=('bluez' 'bluez-utils' 'python-gobject' 'dbus' 'gtk3' 'libayatana-appindicator' 'librsvg' 'sdl2' 'sqlite' 'systemd' 'webkit2gtk-4.1')
 makedepends=('nodejs' 'npm' 'pkgconf' 'rust')
 optdepends=(
-  'chromium: YouTube app window'
+  'chromium: YouTube, Netflix and other web apps'
   'flatpak: Spotify Flatpak'
   'gamescope: optional per-game wrapper'
   'hyprland: dedicated Console+ session'
@@ -25,7 +25,9 @@ optdepends=(
   'upower: laptop battery telemetry'
   'wine: launch discovered Windows executables'
   'wireplumber: PipeWire volume control'
-  'wtype: on-screen keyboard for apps in boxes'
+  'wtype: on-screen keyboard, remote mode and the phone remote'
+  'mpv: plays videos from the media library'
+  'vlc: plays videos when mpv is not installed'
   'gnome-keyring: saved app logins in the Console+ session'
   'power-profiles-daemon: power profiles and modes'
   'hyprsunset: night light'

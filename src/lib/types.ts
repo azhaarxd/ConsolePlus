@@ -34,6 +34,14 @@ export type MediaApp = {
   name: string;
   launchCmd: string;
   icon?: string;
+  /** "library" entries open Console+'s own video and music library. */
+  kind?: "app" | "web" | "library";
+  url?: string;
+  /** Needs protected video (Widevine). */
+  drm?: boolean;
+  windowClass?: string;
+  /** Remote mode types the controller's buttons into it as keys. */
+  remoteKeys?: boolean;
 };
 
 export type SystemStatus = {
@@ -49,6 +57,12 @@ export type NowPlaying = {
   artist?: string;
   art?: string;
   playing: boolean;
+  /** The player's own name ("Spotify", "Console+"). */
+  player?: string;
+  /** Where playback was when this was sent, and the track's length. */
+  positionMs?: number;
+  lengthMs?: number;
+  canSeek?: boolean;
 } | null;
 
 export type WakeTheme = "cobalt" | "aurora" | "violet" | "ember";
@@ -91,6 +105,10 @@ export type Settings = {
   romFolders?: string[];
   /** The emulator for each console, where chosen. */
   emulatorChoices?: Record<string, string>;
+  /** The controller types keys into a focused media app while Console+ is hidden. */
+  remoteMode?: boolean;
+  /** The phone remote's web server. */
+  phoneRemote?: boolean;
 };
 
 export type OverlayPreset = "off" | "fps" | "compact" | "full";
@@ -149,6 +167,8 @@ export type ConsolePlusEventMap = {
   "desktop:mode": boolean;
   "system:status": SystemStatus;
   "media:nowPlaying": NowPlaying;
+  "remote:changed": null;
+  "media:action": MediaControlAction | "toggle";
   "drive:gameFound": FoundGame;
   "deck:shown": boolean;
   "session:locked": boolean;

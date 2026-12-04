@@ -332,7 +332,7 @@ impl Artwork {
             .ok_or_else(|| DeckError::new("artwork", "SteamGridDB did not return artwork data."))
     }
 
-    async fn cache(&self, bytes: &[u8]) -> Result<String> {
+    pub(crate) async fn cache(&self, bytes: &[u8]) -> Result<String> {
         if bytes.len() > MAX_IMAGE_BYTES {
             return Err(DeckError::new("artwork", "The artwork exceeds 20 MiB."));
         }

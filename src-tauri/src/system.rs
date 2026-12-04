@@ -4,6 +4,7 @@ use crate::{
     AppState,
 };
 use futures_util::StreamExt;
+use serde::Serialize;
 use std::{collections::HashMap, path::Path, process::Output, time::Duration};
 use tauri::{AppHandle, Manager};
 use tokio::{process::Command, sync::OnceCell};
@@ -90,6 +91,13 @@ pub async fn set_volume(value: u8) -> Result<()> {
         ));
     }
     Ok(())
+}
+
+/// Turns the output volume up or down by `delta` percent.
+pub async fn step_volume(delta: i32) -> Result<()> {
+    let (current, _) = volume().await?;
+    let next = (i32::from(current) + delta).clamp(0, 100) as u8;
+    set_volume(next).await
 }
 
 pub async fn status(state: &AppState) -> SystemStatus {
@@ -224,21 +232,46 @@ pub fn percent(value: f64) -> u8 {
 }
 
 struct Player<'a> {
+    name: String,
     proxy: Proxy<'a>,
     playing: bool,
     metadata: HashMap<String, OwnedValue>,
 }
 
+/// The player the user chose to control (its bus name), while it's there.
+static PREFERRED: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+
+pub fn set_preferred_player(name: Option<String>) {
+    *PREFERRED.lock().unwrap_or_else(|error| error.into_inner()) = name;
+}
+
+async fn mpris_names(conn: &Connection) -> zbus::Result<Vec<String>> {
+    let mut names: Vec<String> = DBusProxy::new(conn)
+        .await?
+        .list_names()
+        .await?
+        .into_iter()
+        .map(|name| name.to_string())
+        .filter(|name| name.starts_with("org.mpris.MediaPlayer2."))
+        .collect();
+    names.sort();
+    Ok(names)
+}
+
 async fn player(buses: &Buses) -> zbus::Result<Option<Player<'_>>> {
     let conn = buses.session().await?;
-    let mut names = DBusProxy::new(conn).await?.list_names().await?;
-    names.sort_by(|a, b| a.as_str().cmp(b.as_str()));
+    let mut names = mpris_names(conn).await?;
+    let preferred = PREFERRED
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .clone();
+    if let Some(index) = preferred.and_then(|name| names.iter().position(|known| *known == name)) {
+        let chosen = names.remove(index);
+        names.insert(0, chosen);
+    }
     let mut fallback = None;
-    for name in names
-        .into_iter()
-        .filter(|name| name.as_str().starts_with("org.mpris.MediaPlayer2."))
-    {
-        let proxy = Proxy::new(conn, name, PLAYER_PATH, PLAYER).await?;
+    for (index, name) in names.into_iter().enumerate() {
+        let proxy = Proxy::new(conn, name.clone(), PLAYER_PATH, PLAYER).await?;
         let (Ok(status), Ok(metadata)) = tokio::join!(
             proxy.get_property::<String>("PlaybackStatus"),
             proxy.get_property::<HashMap<String, OwnedValue>>("Metadata"),
@@ -250,11 +283,19 @@ async fn player(buses: &Buses) -> zbus::Result<Option<Player<'_>>> {
         }
         let playing = status == "Playing";
         let player = Player {
+            name,
             proxy,
             playing,
             metadata,
         };
-        if playing {
+        // The chosen player wins while it's there, playing or not.
+        let chosen = index == 0
+            && PREFERRED
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .as_deref()
+                == Some(player.name.as_str());
+        if playing || chosen {
             return Ok(Some(player));
         }
         if fallback.is_none() || status == "Paused" {
@@ -283,6 +324,96 @@ pub async fn media_control(buses: &Buses, action: MediaAction) -> Result<()> {
     .await
     .map_err(|_| DeckError::new("mpris", "The media player did not respond."))?
     .map_err(mpris_error)
+}
+
+/// Moves playback by `offset_ms` (negative goes back).
+pub async fn media_seek(buses: &Buses, offset_ms: i64) -> Result<()> {
+    let player = tokio::time::timeout(Duration::from_secs(3), player(buses))
+        .await
+        .map_err(|_| DeckError::new("mpris", "No media player responded."))?
+        .map_err(mpris_error)?
+        .ok_or_else(|| DeckError::new("mpris", "No MPRIS media player is available."))?;
+    if !player
+        .proxy
+        .get_property::<bool>("CanSeek")
+        .await
+        .unwrap_or(false)
+    {
+        return Err(DeckError::new(
+            "mpris",
+            "This player can't skip within a track.",
+        ));
+    }
+    let offset_us = offset_ms.saturating_mul(1000);
+    tokio::time::timeout(
+        Duration::from_secs(3),
+        player.proxy.call::<_, _, ()>("Seek", &(offset_us,)),
+    )
+    .await
+    .map_err(|_| DeckError::new("mpris", "The media player did not respond."))?
+    .map_err(mpris_error)
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlayerInfo {
+    /// Its bus name, which picks it.
+    name: String,
+    identity: String,
+    playing: bool,
+    chosen: bool,
+}
+
+/// The MPRIS players running now.
+pub async fn media_players(buses: &Buses) -> Result<Vec<PlayerInfo>> {
+    let conn = buses.session().await.map_err(mpris_error)?;
+    let preferred = PREFERRED
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .clone();
+    let mut list = Vec::new();
+    for name in mpris_names(conn).await.map_err(mpris_error)? {
+        let identity = player_identity(conn, &name).await;
+        let status = match Proxy::new(conn, name.clone(), PLAYER_PATH, PLAYER).await {
+            Ok(proxy) => proxy
+                .get_property::<String>("PlaybackStatus")
+                .await
+                .unwrap_or_default(),
+            Err(_) => String::new(),
+        };
+        list.push(PlayerInfo {
+            chosen: preferred.as_deref() == Some(name.as_str()),
+            identity,
+            playing: status == "Playing",
+            name,
+        });
+    }
+    Ok(list)
+}
+
+async fn player_identity(conn: &Connection, name: &str) -> String {
+    let fallback = || {
+        let short = name.trim_start_matches("org.mpris.MediaPlayer2.");
+        short.split('.').next().unwrap_or(short).to_owned()
+    };
+    match Proxy::new(conn, name.to_owned(), PLAYER_PATH, "org.mpris.MediaPlayer2").await {
+        Ok(proxy) => proxy
+            .get_property::<String>("Identity")
+            .await
+            .ok()
+            .filter(|identity| !identity.trim().is_empty())
+            .unwrap_or_else(fallback),
+        Err(_) => fallback(),
+    }
+}
+
+/// A duration in microseconds from an MPRIS value, which players send as i64 or u64.
+fn micros(value: &OwnedValue) -> Option<u64> {
+    let value = value.try_clone().ok()?;
+    i64::try_from(&value)
+        .ok()
+        .and_then(|micros| u64::try_from(micros).ok())
+        .or_else(|| u64::try_from(&value).ok())
 }
 
 fn mpris_error(error: zbus::Error) -> DeckError {
@@ -338,11 +469,28 @@ async fn track(
     } else {
         None
     };
+    let conn = buses.session().await?;
+    let (position, can_seek, identity) = tokio::join!(
+        player.proxy.get_property::<i64>("Position"),
+        player.proxy.get_property::<bool>("CanSeek"),
+        player_identity(conn, &player.name),
+    );
     Ok(Some(Track {
         title: title.into(),
         artist,
         art,
         playing: player.playing,
+        player: Some(identity),
+        position_ms: position
+            .ok()
+            .and_then(|micros| u64::try_from(micros).ok())
+            .map(|micros| micros / 1000),
+        length_ms: player
+            .metadata
+            .get("mpris:length")
+            .and_then(micros)
+            .map(|micros| micros / 1000),
+        can_seek: can_seek.unwrap_or(false),
     }))
 }
 
