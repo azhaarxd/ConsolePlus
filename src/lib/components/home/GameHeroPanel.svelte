@@ -1,7 +1,10 @@
 <script lang="ts">
+  import { get_game_stats } from "../../api";
+  import type { GameStats } from "../../types";
+  import { playTime } from "../../statistics";
   import { sourceLabel } from "../../gameSource";
   import { focusManager, focusable } from "../../focus.svelte";
-  import { buildGameTrophies, deck } from "../../state/deck.svelte";
+  import { deck } from "../../state/deck.svelte";
   import { playSelect } from "../../sound";
   import ExplorePanel from "./ExplorePanel.svelte";
   import WelcomeHub from "./WelcomeHub.svelte";
@@ -16,6 +19,7 @@
   const actionFocused = $derived(
     focusManager.focusedId === "home-play-btn" ||
       focusManager.focusedId === "home-options-btn" ||
+      focusManager.focusedId === "game-statistics" ||
       focusManager.focusedId === "home-trophy-card"
   );
 
@@ -28,15 +32,18 @@
     return sourceLabel(game);
   });
 
-  const formattedHours = $derived.by(() => {
-    if (!game || game.playtimeMinutes <= 0) return "0h";
-    const hrs = Math.floor(game.playtimeMinutes / 60);
-    const mins = game.playtimeMinutes % 60;
-    if (hrs === 0) return `${mins}m`;
-    return mins > 0 ? `${hrs}h ${mins}m` : `${hrs}h`;
+  let stats = $state<GameStats | null>(null);
+  $effect(() => {
+    const selected = game;
+    let active = true;
+    stats = null;
+    if (selected) void get_game_stats(selected.id).then(result => {
+      if (active) stats = result;
+    }).catch(error => { if (active) deck.reportCommandError("Could not load game statistics", error); });
+    return () => { active = false; };
   });
 
-  const trophySummary = $derived(game ? buildGameTrophies(game) : null);
+  const trophySummary = $derived(game ? deck.trophiesFor(game.id) : null);
 </script>
 
 {#if ribbonItem.kind === "explore"}
@@ -110,6 +117,10 @@
           <span class="ps-focus-frame" aria-hidden="true"></span>
           <span>View All Games</span>
         </button>
+        <button class="play-pill ps-focus" use:focusable={{
+          id: "library-statistics", scope: "main", zone: "home-actions", row: 0, col: 1, upZone: "home-tiles",
+          onSelect: () => deck.openStatistics(),
+        }}>Statistics</button>
       </div>
     </div>
   </section>
@@ -180,6 +191,11 @@
             <circle cx="17.5" cy="12" r="1.75" />
           </svg>
         </button>
+        <button class="play-pill ps-focus" use:focusable={{
+          id: "game-statistics", scope: "main", zone: "home-actions", row: 0, col: 2,
+          upZone: "home-tiles", downZone: "home-activity", onFocus: () => deck.setHubScrolled(false),
+          onSelect: () => deck.openStatistics(game.id),
+        }}>Statistics</button>
       </div>
     </div>
 
@@ -194,7 +210,7 @@
           scope: "main",
           zone: "home-actions",
           row: 0,
-          col: 2,
+          col: 3,
           upZone: "home-tiles",
           downZone: "home-activity",
           onFocus: () => deck.setHubScrolled(false),
@@ -206,15 +222,15 @@
       >
         <span class="ps-focus-frame" aria-hidden="true"></span>
         <div class="telemetry-stat">
-          <span class="tel-label">Progress</span>
+          <span class="tel-label">Trophy progress</span>
           <strong class="tel-val">{trophySummary?.progressPct ?? 0}%</strong>
         </div>
 
         <div class="telemetry-divider"></div>
 
         <div class="telemetry-stat">
-          <span class="tel-label">Played</span>
-          <strong class="tel-val">{formattedHours}</strong>
+          <span class="tel-label">{stats ? `Played · ${stats.sessions} ${stats.sessions === 1 ? "session" : "sessions"}` : "Played"}</span>
+          <strong class="tel-val">{playTime(stats?.totalMs ?? game.playtimeMinutes * 60000)}</strong>
         </div>
 
         <div class="telemetry-divider"></div>
@@ -228,10 +244,7 @@
           {#if trophySummary}
             <div class="earned-fraction">
               <strong>
-                {trophySummary.earned.platinum +
-                  trophySummary.earned.gold +
-                  trophySummary.earned.silver +
-                  trophySummary.earned.bronze}/{trophySummary.entries.length}
+                {trophySummary.count}/{trophySummary.entries.length}
               </strong>
               <span>Trophies</span>
             </div>

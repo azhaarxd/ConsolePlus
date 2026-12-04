@@ -62,6 +62,19 @@ Launch commands use shell-style argument quoting. For pipelines or variable expa
 
 Console+ keeps SQLite data in `~/.local/share/consoleplus/consoleplus.sqlite3` and tracks elapsed time at millisecond precision. The UI reports whole minutes. XDG data and cache overrides are honored.
 
+## Statistics and achievements
+
+Codex contributed the session statistics and achievement tracking in milestone M6.
+
+Home shows pinned games first, then the rest of the library, most recently played first in each group. Choose **Statistics** under a game for its session count, average, longest session and first and last play dates. Choose **All games**, or open **Statistics** on the Game Library tile, for your current streak and five most-played games.
+
+The chart covers 30 local dates. Sessions spanning midnight contribute to each date in proportion to the time spent on it. Imported playtime counts toward lifetime totals. Daily minutes, streaks and Console+ milestones use sessions recorded by Console+. A streak continues through today if you played yesterday.
+
+- **Console+ milestones.** Each game has six trophies. Finish a first session, record 1, 10 and 50 hours, finish a three-hour session, and play on seven different dates. The library awards two more for playing 10 games and recording 100 hours. Existing sessions count when you upgrade. New unlocks appear when a session ends.
+- **Steam.** In **Settings → Achievements**, enter a Steam Web API key. Console+ uses the most recent local Steam login to read achievements for installed Steam games. Game details must be visible to that account's API request. Steam supplies the names, icons and global unlock percentages.
+- **RetroAchievements.** Enter your username and Web API key on the same page. Console+ matches Game Boy, Game Boy Color, Game Boy Advance, Mega Drive, SNES and NES cartridges by MD5, accounting for SNES copier and iNES headers. It falls back to a unique title on the same console. Set a ROM's game ID on this page to override matching, or clear it to match automatically.
+- **Sync and trophy level.** Saving account details starts a sync. **Sync Achievements** refreshes on demand. Startup checks at most once per 24 hours. Progress is cached in SQLite and remains available offline. Provider achievements use bronze in the Console+ cabinet. Bronze, silver, gold and platinum earn 15, 30, 90 and 300 points respectively, with a level every 60 points starting at level 1.
+
 ## Artwork
 
 Create an API key on the [SteamGridDB preferences page](https://www.steamgriddb.com/profile/preferences/api). In Console+, open **Settings → SteamGridDB**, paste the key, and choose **Save Key**. Use **Fetch Art** from the game editor or **Fetch Artwork** from the game's menu. Downloaded grid, hero, and logo images are cached under `~/.cache/consoleplus/art/`.

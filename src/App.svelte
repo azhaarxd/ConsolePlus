@@ -37,6 +37,7 @@
   import CloudHub from "./lib/components/overlays/CloudHub.svelte";
   import SettingsModal from "./lib/components/overlays/SettingsModal.svelte";
   import ToastStack from "./lib/components/overlays/ToastStack.svelte";
+  import Statistics from "./lib/components/overlays/Statistics.svelte";
   import TrophiesModal from "./lib/components/overlays/TrophiesModal.svelte";
 
   let width = $state(window.innerWidth);
@@ -258,6 +259,8 @@
             <GameLibraryModal />
           {:else if kind === "explore-story"}
             <ExploreStory />
+          {:else if kind === "statistics"}
+            <Statistics />
           {:else if kind === "trophies"}
             <TrophiesModal />
           {:else if kind === "ps-store"}

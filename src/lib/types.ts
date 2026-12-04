@@ -64,6 +64,9 @@ export type Settings = {
   accentColor: string;
   soundVolume: number;
   steamGridDbKey?: string;
+  steamApiKey?: string | null;
+  raUsername?: string | null;
+  raApiKey?: string | null;
   startFullscreen: boolean;
   homeMusic: boolean;
   wakeTheme: WakeTheme;
@@ -138,7 +141,7 @@ export type ConsolePlusEventMap = {
   "game:waiting": string;
   "game:launch-ended": { id: string; closed: boolean };
   "game:started": { id: string };
-  "game:exited": { id: string; sessionMinutes: number };
+  "game:exited": { id: string; sessionMinutes: number; unlocks?: Achievement[] };
   "input:button": { button: ControllerButton; pressed: boolean };
   "controller:unmapped": UnmappedPad[];
   "controller:raw": RawPadInput;
@@ -191,3 +194,34 @@ export interface BoxesView {
   shown: string[];
 }
 export interface FrameRect { x: number; y: number; width: number; height: number }
+
+export type TrophyRank = "platinum" | "gold" | "silver" | "bronze";
+export interface Achievement {
+  gameId: string | null;
+  source: "console" | "steam" | "retro";
+  id: string;
+  title: string;
+  description: string;
+  rank: TrophyRank;
+  unlocked: boolean;
+  icon: string | null;
+  rarityPct: number | null;
+}
+export interface DailyPlay { date: string; minutes: number }
+export interface GameStats {
+  totalMs: number;
+  sessions: number;
+  averageMs: number;
+  longestMs: number;
+  firstPlayed: string | null;
+  lastPlayed: string | null;
+  daily: DailyPlay[];
+}
+export interface ActivitySummary {
+  totalMs: number;
+  sessions: number;
+  gamesPlayed: number;
+  currentStreak: number;
+  mostPlayed: { id: string; title: string; totalMs: number }[];
+  daily: DailyPlay[];
+}

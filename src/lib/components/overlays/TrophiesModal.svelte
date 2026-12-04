@@ -1,17 +1,15 @@
 <script lang="ts">
+  import type { TrophyRank } from "../../types";
   import { focusable } from "../../focus.svelte";
-  import { buildGameTrophies, deck, type TrophyRank } from "../../state/deck.svelte";
+  import { deck } from "../../state/deck.svelte";
   import { playSelect } from "../../sound";
   import ActionHints from "../common/ActionHints.svelte";
 
-  let selectedGameId = $state<string>(
-    deck.trophiesTargetGameId ?? deck.focusedGame?.id ?? deck.games[0]?.id ?? ""
-  );
-
-  const selectedGame = $derived(
-    deck.games.find((g) => g.id === selectedGameId) ?? deck.games[0] ?? null
-  );
-  const summary = $derived(selectedGame ? buildGameTrophies(selectedGame) : null);
+  let selectedGameId = $state<string | null>(deck.trophiesTargetGameId ?? deck.focusedGame?.id ?? null);
+  const groups = $derived([...deck.orderedGames.map(g => ({ id: g.id as string | null, title: g.title, grid: g.art.grid })),
+    { id: null, title: "Library milestones", grid: undefined }]);
+  const selectedGame = $derived(groups.find(g => g.id === selectedGameId) ?? groups[groups.length - 1]);
+  const summary = $derived(deck.trophiesFor(selectedGame.id));
   const cab = $derived(deck.trophyCabinet);
 
   const RANK_COLORS: Record<TrophyRank, string> = {
@@ -53,8 +51,8 @@
   <div class="trophies-split">
     <!-- Left Column: Game Trophy Sets -->
     <aside class="games-col" data-focus-scroll>
-      {#each deck.games as g, idx (g.id)}
-        {@const gs = buildGameTrophies(g)}
+      {#each groups as g, idx (g.id)}
+        {@const gs = deck.trophiesFor(g.id)}
         <button
           class="t-game-row ps-focus"
           class:is-active={g.id === selectedGame?.id}
@@ -75,8 +73,8 @@
             },
           }}
         >
-          {#if g.art.grid}
-            <img src={g.art.grid} alt="" class="t-thumb" />
+          {#if g.grid}
+            <img src={g.grid} alt="" class="t-thumb" />
           {:else}
             <div class="t-thumb is-fallback">{g.title.slice(0, 2).toUpperCase()}</div>
           {/if}
@@ -100,7 +98,7 @@
           <div>
             <h2>{selectedGame.title}</h2>
             <span>
-              Local trophy progress • {summary.progressPct}% Complete
+              Trophy progress • {summary.progressPct}% Complete
             </span>
           </div>
           <div class="banner-counts">
@@ -112,25 +110,26 @@
         </div>
 
         <div class="entries-list" data-focus-scroll>
-          {#each summary.entries as entry, idx (entry.id)}
+          {#each summary.entries as entry, idx (entry.source + ":" + entry.id)}
             <button
               class="trophy-entry ps-focus"
               class:is-locked={!entry.unlocked}
               style="--focus-radius: 12px"
               use:focusable={{
-                id: `tr-entry-${entry.id}`,
+                id: `tr-entry-${entry.source}-${entry.id}`,
                 scope: "trophies",
                 zone: "trophies-list",
                 row: idx,
                 col: 1,
                 leftZone: "trophies-games",
-                onSelect: () => deck.focusGameOnHome(selectedGame.id),
+                onSelect: () => selectedGame.id ? deck.focusGameOnHome(selectedGame.id) : deck.openStatistics(),
               }}
             >
               <div
                 class="cup-medallion"
                 style="--cup-color: {RANK_COLORS[entry.rank]}"
               >
+                {#if entry.icon}<img class="badge-icon" src={entry.icon} alt="" loading="lazy" onerror={(e) => { e.currentTarget.setAttribute('hidden', ''); }} />{/if}
                 <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor">
                   <path d="M18 4V3H6v1H3v4c0 2.55 1.92 4.63 4.39 4.94A5.01 5.01 0 0 0 11 15.9V19H7v2h10v-2h-4v-3.1a5.01 5.01 0 0 0 3.61-2.96C19.08 12.63 21 10.55 21 8V4h-3Z" />
                 </svg>
@@ -141,14 +140,14 @@
                   <strong>{entry.title}</strong>
                   <span class="rank-label">{entry.rank.toUpperCase()}</span>
                 </div>
-                <p>{entry.description}</p>
+                <p>{entry.source === "console" ? "Console+" : entry.source === "steam" ? "Steam" : "RetroAchievements"} · {entry.description}</p>
               </div>
 
               <div class="entry-status">
                 <span class="status-badge" class:is-earned={entry.unlocked}>
                   {entry.unlocked ? "Earned" : "Not Earned"}
                 </span>
-                <small>Rarity • {entry.rarityPct}</small>
+                {#if entry.rarityPct != null}<small>{entry.rarityPct.toLocaleString(undefined, { maximumFractionDigits: 2 })}% of players</small>{/if}
               </div>
             </button>
           {/each}
@@ -160,7 +159,7 @@
   <div class="footer-hints">
     <ActionHints
       hints={[
-        { button: "cross", label: "Go to Game" },
+        { button: "cross", label: selectedGame.id ? "Go to Game" : "Statistics" },
         { button: "circle", label: "Back" },
       ]}
     />
@@ -168,6 +167,8 @@
 </div>
 
 <style>
+  .cup-medallion { position: relative; }
+  .badge-icon { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: inherit; }
   .ps-trophies-page {
     position: fixed;
     inset: 0;

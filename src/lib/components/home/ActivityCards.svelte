@@ -1,14 +1,14 @@
 <script lang="ts">
   import { focusable } from "../../focus.svelte";
-  import { buildGameTrophies, deck } from "../../state/deck.svelte";
+  import { deck } from "../../state/deck.svelte";
   import { playSelect } from "../../sound";
   import ActionHints from "../common/ActionHints.svelte";
 
   const ribbonItem = $derived(deck.activeRibbonItem);
   const game = $derived(ribbonItem.kind === "game" ? ribbonItem.game : null);
-  const trophyData = $derived(game ? buildGameTrophies(game) : null);
+  const trophyData = $derived(game ? deck.trophiesFor(game.id) : null);
   const nextTrophy = $derived(
-    trophyData?.entries.find((t) => !t.unlocked) ?? trophyData?.entries[0] ?? null
+    trophyData?.entries.find((t) => !t.unlocked) ?? null
   );
 
   function formatPlaytime(mins: number): string {
@@ -135,12 +135,12 @@
               Trophy Progress • {trophyData?.progressPct ?? 0}%
             </span>
             <strong class="card-caption">
-              {nextTrophy ? nextTrophy.title : "All Trophies Unlocked"}
+              {nextTrophy?.title ?? (trophyData?.entries.length ? "All Trophies Unlocked" : "Trophies")}
             </strong>
             <div class="mini-progress">
               <div
                 class="mini-fill is-blue"
-                style="transform: scaleX({Math.max(0.08, (trophyData?.progressPct ?? 0) / 100)})"
+                style="transform: scaleX({(trophyData?.progressPct ?? 0) / 100})"
               ></div>
             </div>
           </div>

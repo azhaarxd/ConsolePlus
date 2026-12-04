@@ -1,6 +1,7 @@
 <script lang="ts">
   import { sourceLabel } from "../../gameSource";
   import DesktopSettings from "./DesktopSettings.svelte";
+  import AchievementSettings from "./AchievementSettings.svelte";
   import LibrarySettings from "./LibrarySettings.svelte";
   import SystemSettings, { type SystemPage } from "./SystemSettings.svelte";
   import DeviceSettings from "./DeviceSettings.svelte";
@@ -122,6 +123,7 @@
     { id: "power", title: "Power and Battery" },
     { id: "datetime", title: "Date and Time" },
     { id: "storage", title: "Storage" },
+    { id: "achievements", title: "Achievements" },
     { id: "library", title: "Game Library Sources" },
     { id: "games", title: "Saved Data and Game/App Settings" },
     { id: "integrations", title: "Game Artwork" },
@@ -132,6 +134,7 @@
   let systemPage = $state<SystemSettings>();
   /** Accessories, while it shows controller setup. */
   let controllerPage = $state<ControllerSettings>();
+  let achievementPage = $state<AchievementSettings>();
   let libraryPage = $state<LibrarySettings>();
 
   /** Pages drawn by SystemSettings. */
@@ -363,7 +366,7 @@
       if (deck.overlay !== "settings") return;
       if (activeSubpage !== null) {
         ev.preventDefault();
-        if (systemPage?.back() || controllerPage?.back() || libraryPage?.back()) return;
+        if (systemPage?.back() || controllerPage?.back() || libraryPage?.back() || achievementPage?.back()) return;
         stepBackToCategories();
       }
     };
@@ -621,6 +624,11 @@
             id: "system-page-back", scope: "settings", zone: "settings-content", row: 0, col: 0, onSelect: stepBackToCategories,
           }}>‹ Categories</button>
           {#key activeSubpage}<SystemSettings bind:this={systemPage} kind={SYSTEM_PAGES[activeSubpage]!} startRow={1} />{/key}
+        </div>
+      {:else if activeSubpage === "achievements"}
+        <div class="narrow-pane">
+          <button class="ps-btn ps-focus" use:focusable={{ id: "achievement-back", scope: "settings", zone: "settings-content", row: 0, col: 0, onSelect: stepBackToCategories }}>‹ Categories</button>
+          <AchievementSettings bind:this={achievementPage} />
         </div>
       {:else if activeSubpage === "library"}
         <div class="narrow-pane">

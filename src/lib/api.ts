@@ -4,6 +4,7 @@
 import { invoke as tauriInvoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type {
+  Achievement, ActivitySummary, GameStats,
   ControllerFamily,
   ControllerLink,
   UnmappedPad,
@@ -24,6 +25,8 @@ import type {
   SystemStatus,
   TrackedGame,
 } from "./types";
+
+import { seedSessions, mockActivity, mockGameStats, mockMilestones, recordMockSession } from "./mockStatistics";
 
 async function invoke<T>(command: string, args?: Record<string, unknown>): Promise<T> {
   try {
@@ -109,6 +112,41 @@ let mockGames: Game[] = previewLibrary.map(({ id, title, minutes, hoursAgo }): G
     art: {}, playtimeMinutes: 0, cloudService: "xcloud",
   },
 ]);
+
+if (IS_MOCK) seedSessions(mockGames);
+let mockSessionStart = 0;
+
+export async function get_game_stats(id: string): Promise<GameStats> {
+  if (IS_MOCK) {
+    const game = mockGames.find(g => g.id === id);
+    if (!game) throw new Error("Game no longer in the library.");
+    return mockGameStats(game);
+  }
+  return invoke("get_game_stats", { id });
+}
+
+export async function get_activity_summary(): Promise<ActivitySummary> {
+  return IS_MOCK ? mockActivity(mockGames) : invoke("get_activity_summary");
+}
+
+export async function set_ra_game_id(id: string, raId: number | null): Promise<Game> {
+  if (IS_MOCK) {
+    const game = mockGames.find(g => g.id === id && g.source === "emulator");
+    if (!game) throw new Error("Choose an emulated game.");
+    game.raGameId = raId ?? undefined;
+    return structuredClone(game);
+  }
+  return invoke("set_ra_game_id", { id, raId });
+}
+
+export async function get_achievements(): Promise<Achievement[]> {
+  return IS_MOCK ? mockMilestones(mockGames) : invoke("get_achievements");
+}
+
+export async function sync_achievements(automatic = false): Promise<string> {
+  if (IS_MOCK) return automatic ? "" : "Browser preview uses local session fixtures. Provider sync is available on desktop.";
+  return invoke("sync_achievements", { automatic });
+}
 
 const mockMediaApps: MediaApp[] = [
   {
@@ -331,9 +369,11 @@ export async function close_game(): Promise<void> {
 export async function launch_game(id: string, keyboard: boolean): Promise<void> {
   if (IS_MOCK) {
     mockRunningGameId = id;
+    mockSessionStart = Date.now();
     stopMockTimers();
     setTimeout(() => {
       if (mockRunningGameId === id) {
+        mockSessionStart = Date.now();
         emitMock("game:started", { id });
       }
     }, 2250);
@@ -556,7 +596,11 @@ export function activate_mock_home_events(): void {
 export function simulate_mock_game_exit(): void {
   if (!IS_MOCK || !mockRunningGameId) return;
   const id = mockRunningGameId;
-  const sessionMinutes = 24;
+  const before = new Set(mockMilestones(mockGames).filter(a => a.unlocked).map(a => JSON.stringify([a.gameId,a.id])));
+  const end = Date.now();
+  recordMockSession(id, mockSessionStart, end);
+  const game = mockGames.find(g => g.id === id);
+  const sessionMinutes = game ? Math.floor(mockGameStats(game).totalMs / 60000) - game.playtimeMinutes : 0;
   mockRunningGameId = null;
   mockGames = mockGames.map((g) =>
     g.id === id
@@ -567,7 +611,8 @@ export function simulate_mock_game_exit(): void {
         }
       : g
   );
-  emitMock("game:exited", { id, sessionMinutes });
+  const unlocks = mockMilestones(mockGames).filter(a => a.unlocked && !before.has(JSON.stringify([a.gameId,a.id])));
+  emitMock("game:exited", { id, sessionMinutes, unlocks });
   startMockTimers();
 }
 

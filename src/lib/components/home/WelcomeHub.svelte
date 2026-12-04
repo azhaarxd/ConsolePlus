@@ -31,7 +31,7 @@
     obsidian: "Obsidian Smoke",
   };
 
-  const recentGame = $derived(deck.orderedGames[0] ?? null);
+  const recentGame = $derived(deck.recentGames[0] ?? null);
 </script>
 
 <!-- Authentic 1:1 PS5 Welcome Hub Modular Bento Dashboard -->

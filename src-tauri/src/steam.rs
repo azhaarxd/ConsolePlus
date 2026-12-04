@@ -174,6 +174,25 @@ pub fn installs(home: &Path) -> Vec<Install> {
     found
 }
 
+fn recent_user(text: &str) -> Option<String> {
+    parse_vdf(text)?
+        .get("users")?
+        .entries()
+        .iter()
+        .find_map(|(id, entry)| {
+            (entry.text("MostRecent") == Some("1")
+                && id.len() == 17
+                && id.bytes().all(|b| b.is_ascii_digit()))
+            .then(|| id.clone())
+        })
+}
+
+pub fn recent_account(home: &Path) -> Option<String> {
+    installs(home).into_iter().find_map(|install| {
+        recent_user(&std::fs::read_to_string(install.root.join("config/loginusers.vdf")).ok()?)
+    })
+}
+
 /// Library folders, from libraryfolders.vdf (the install's own library is always one).
 fn libraries(install: &Install) -> Vec<PathBuf> {
     let mut list = vec![install.root.clone()];
@@ -345,6 +364,13 @@ pub async fn wait_for_client(limit: std::time::Duration) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn selects_only_the_most_recent_login() {
+        let users = r#""users" { "76561190000000000" { "MostRecent" "0" } "76561190000000001" { "mostrecent" "1" } }"#;
+        assert_eq!(recent_user(users).as_deref(), Some("76561190000000001"));
+        assert!(recent_user(&users.replace(r#""1""#, r#""0""#)).is_none());
+    }
 
     #[test]
     fn parses_vdf() {

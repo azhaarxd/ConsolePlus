@@ -18,6 +18,7 @@ import {
   show_app_box,
   power_profiles,
   set_power_profile,
+  set_ra_game_id,
   polkit_respond,
   polkit_cancel,
   open_osk,
@@ -37,6 +38,8 @@ import {
   type GameDrive,
   get_controller_link,
   get_games,
+  get_achievements,
+  sync_achievements,
   get_media_apps,
   get_settings,
   get_system_status,
@@ -55,6 +58,7 @@ import {
   simulate_mock_game_exit,
   update_game,
 } from "../api";
+import { achievementSummary } from "../statistics";
 import { tick } from "svelte";
 import { exploreStories, type ExploreStory } from "../explore";
 import { focusManager } from "../focus.svelte";
@@ -75,6 +79,7 @@ import {
 } from "../sound";
 import { HOME_INTRO_SWEEP_AT_SECONDS } from "../homeIntroTiming";
 import type {
+  Achievement,
   AppBox,
   ConsoleMode,
   PolkitRequest,
@@ -123,6 +128,7 @@ export type OverlayKind =
   | "settings"
   | "game-menu"
   | "game-library"
+  | "statistics"
   | "trophies"
   | "ps-store"
   | "ps-plus"
@@ -141,25 +147,6 @@ export type HomeRibbonItem =
   | { id: "sys-welcome"; kind: "welcome"; title: string }
   | { id: string; kind: "game"; title: string; game: Game; pinned: boolean }
   | { id: "sys-library"; kind: "library"; title: string };
-
-export type TrophyRank = "platinum" | "gold" | "silver" | "bronze";
-
-export type TrophyEntry = {
-  id: string;
-  title: string;
-  description: string;
-  rank: TrophyRank;
-  unlocked: boolean;
-  rarityPct: string;
-};
-
-export type GameTrophySummary = {
-  gameId: string;
-  progressPct: number;
-  earned: Record<TrophyRank, number>;
-  total: Record<TrophyRank, number>;
-  entries: TrophyEntry[];
-};
 
 export type UserProfile = {
   id: string;
@@ -240,111 +227,6 @@ function saveLocalJson(key: string, value: unknown): void {
   }
 }
 
-export function buildGameTrophies(game: Game): GameTrophySummary {
-  const mins = game.playtimeMinutes || 0;
-  const hasLaunched = Boolean(game.lastPlayed) || mins > 0;
-  const entries: TrophyEntry[] = [
-    {
-      id: `${game.id}-t1`,
-      title: "First Footsteps",
-      description: `Begin your journey in ${game.title}.`,
-      rank: "bronze",
-      unlocked: hasLaunched,
-      rarityPct: "88.4%",
-    },
-    {
-      id: `${game.id}-t2`,
-      title: "Into the Rhythm",
-      description: "Play for at least 30 minutes.",
-      rank: "bronze",
-      unlocked: mins >= 30,
-      rarityPct: "72.1%",
-    },
-    {
-      id: `${game.id}-t3`,
-      title: "Seasoned Challenger",
-      description: "Accumulate over 3 hours of playtime.",
-      rank: "bronze",
-      unlocked: mins >= 180,
-      rarityPct: "54.6%",
-    },
-    {
-      id: `${game.id}-t4`,
-      title: "Relentless Momentum",
-      description: "Surpass 10 hours of total playtime.",
-      rank: "silver",
-      unlocked: mins >= 600,
-      rarityPct: "31.8%",
-    },
-    {
-      id: `${game.id}-t5`,
-      title: "Master of the Realm",
-      description: "Surpass 25 hours of dedicated mastery.",
-      rank: "silver",
-      unlocked: mins >= 1500,
-      rarityPct: "16.2%",
-    },
-    {
-      id: `${game.id}-t6`,
-      title: "Apex Sovereign",
-      description: "Reach 45 hours and conquer every major trial.",
-      rank: "gold",
-      unlocked: mins >= 2700,
-      rarityPct: "6.4%",
-    },
-    {
-      id: `${game.id}-plat`,
-      title: `${game.title} Platinum`,
-      description: "Unlock all other trophies in this title.",
-      rank: "platinum",
-      unlocked: mins >= 2700 && hasLaunched,
-      rarityPct: "2.9%",
-    },
-  ];
-
-  const earned: Record<TrophyRank, number> = {
-    platinum: 0,
-    gold: 0,
-    silver: 0,
-    bronze: 0,
-  };
-  const total: Record<TrophyRank, number> = {
-    platinum: 0,
-    gold: 0,
-    silver: 0,
-    bronze: 0,
-  };
-
-  const weights: Record<TrophyRank, number> = {
-    bronze: 15,
-    silver: 30,
-    gold: 90,
-    platinum: 0,
-  };
-  let earnedPoints = 0;
-  let maxPoints = 0;
-
-  for (const t of entries) {
-    total[t.rank] += 1;
-    maxPoints += weights[t.rank];
-    if (t.unlocked) {
-      earned[t.rank] += 1;
-      earnedPoints += weights[t.rank];
-    }
-  }
-
-  const progressPct =
-    maxPoints > 0 ? Math.min(100, Math.round((earnedPoints / maxPoints) * 100)) : 0;
-
-  return {
-    gameId: game.id,
-    progressPct,
-    earned,
-    total,
-    entries,
-  };
-}
-
 /** "#0070d1" (or "#07d") as "0 112 209", the form rgb(var(--accent-rgb) / alpha) needs. */
 export function hexChannels(hex: string): string | null {
   const match = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(hex.trim());
@@ -375,6 +257,11 @@ class ConsolePlusStore {
     loadLocalJson<WelcomeWallpaper>("consoleplus.wallpaper", "cobalt")
   );
   controlCenterInitialDock = $state<string>("cc-dock-home");
+  statsGameId = $state<string | null>(null);
+  achievements = $state.raw<Achievement[]>([]);
+  private achievementRequest = 0;
+  syncingAchievements = $state(0);
+  syncStatus = $state("");
   trophiesTargetGameId = $state<string | null>(null);
 
   // PS5 choreography states
@@ -475,9 +362,7 @@ class ConsolePlusStore {
   inGameOverlayActive = $derived<boolean>(
     Boolean(this.runningGameId && this.controlCenterFromGame)
   );
-  lastSessionMinutes = $state<Record<string, number>>(
-    IS_MOCK ? { astro: 95, miles: 140, souls: 42, jak: 68, starfighter: 55 } : {}
-  );
+  lastSessionMinutes = $state<Record<string, number>>({});
 
   // Notifications & Toasts
   toasts = $state<ToastItem[]>([]);
@@ -488,7 +373,7 @@ class ConsolePlusStore {
   // Settings deep-link
   settingsInitialSection = $state<
     | "users" | "system" | "games" | "appearance" | "theme" | "network" | "integrations" | "controller" | "apps" | "displays"
-    | "modes" | "bluetooth" | "notifications" | "input" | "defaults" | "power" | "datetime" | "storage" | "library"
+    | "modes" | "bluetooth" | "notifications" | "input" | "defaults" | "power" | "datetime" | "storage" | "library" | "achievements"
     | "accessibility" | null
   >(null);
   settingsEditGameId = $state<string | null>(null);
@@ -499,13 +384,17 @@ class ConsolePlusStore {
   private toastTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private introTimers: Array<ReturnType<typeof setTimeout>> = [];
 
-  // Ordered Games (pinned "Keep in Home" first, preserving relative order)
-  orderedGames = $derived.by<Game[]>(() => {
-    if (this.pinnedGameIds.length === 0) return this.games;
-    const pinnedSet = new Set(this.pinnedGameIds);
-    const pinned = this.games.filter((g) => pinnedSet.has(g.id));
-    const rest = this.games.filter((g) => !pinnedSet.has(g.id));
-    return [...pinned, ...rest];
+  recentGames = $derived.by(() => {
+    const timestamp = (game: Game) => {
+      const time = Date.parse(game.lastPlayed ?? "");
+      return Number.isFinite(time) ? time : -Infinity;
+    };
+    return [...this.games].sort((a, b) => timestamp(b) - timestamp(a)
+      || a.title.localeCompare(b.title) || a.id.localeCompare(b.id));
+  });
+  orderedGames = $derived.by(() => {
+    const pinned = new Set(this.pinnedGameIds);
+    return [...this.recentGames.filter(g => pinned.has(g.id)), ...this.recentGames.filter(g => !pinned.has(g.id))];
   });
 
   // 1:1 PS5 Games Crossbar Ribbon:
@@ -559,33 +448,57 @@ class ConsolePlusStore {
     this.toasts.find((t) => t.kind === "game-found") ?? null
   );
 
-  // Aggregate PSN-style Trophy Cabinet across all titles
-  trophyCabinet = $derived.by(() => {
-    const byGame = new Map<string, GameTrophySummary>();
-    const totals: Record<TrophyRank, number> = {
-      platinum: 0,
-      gold: 0,
-      silver: 0,
-      bronze: 0,
-    };
-    let points = 0;
-    for (const g of this.games) {
-      const summary = buildGameTrophies(g);
-      byGame.set(g.id, summary);
-      totals.platinum += summary.earned.platinum;
-      totals.gold += summary.earned.gold;
-      totals.silver += summary.earned.silver;
-      totals.bronze += summary.earned.bronze;
-      points +=
-        summary.earned.platinum * 300 +
-        summary.earned.gold * 90 +
-        summary.earned.silver * 30 +
-        summary.earned.bronze * 15;
+  private trophySets = $derived.by(() => {
+    const sets = new Map<string | null, Achievement[]>();
+    for (const entry of this.achievements) {
+      const list = sets.get(entry.gameId);
+      if (list) list.push(entry);
+      else sets.set(entry.gameId, [entry]);
     }
-    const level = Math.max(1, 100 + Math.floor(points / 60));
-    const nextLevelPct = Math.round(((points % 60) / 60) * 100);
-    return { byGame, totals, level, nextLevelPct };
+    return new Map([...sets].map(([id, entries]) => [id, achievementSummary(entries)]));
   });
+
+  trophiesFor(id: string | null) {
+    return this.trophySets.get(id) ?? achievementSummary([]);
+  }
+
+  trophyCabinet = $derived.by(() => {
+    const { earned: totals } = achievementSummary(this.achievements);
+    const points = totals.platinum * 300 + totals.gold * 90 + totals.silver * 30 + totals.bronze * 15;
+    return { totals, level: 1 + Math.floor(points / 60), nextLevelPct: Math.round((points % 60) / 60 * 100) };
+  });
+
+  async refreshAchievements() {
+    const request = ++this.achievementRequest;
+    try {
+      const entries = await get_achievements();
+      if (request === this.achievementRequest) this.achievements = entries;
+    } catch (error) {
+      this.reportCommandError("Could not load trophies", error);
+    }
+  }
+
+  async syncAchievements(automatic = false) {
+    this.syncingAchievements++;
+    try {
+      const status = await sync_achievements(automatic);
+      if (status) {
+        this.syncStatus = status;
+        await this.refreshAchievements();
+      }
+    } catch (error) {
+      this.syncStatus = error instanceof Error ? error.message : "Could not sync achievements.";
+      this.pushToast({ kind: "info", title: "Achievement sync incomplete", subtitle: this.syncStatus });
+      await this.refreshAchievements();
+    } finally {
+      this.syncingAchievements--;
+    }
+  }
+
+  openStatistics(gameId: string | null = null) {
+    this.statsGameId = gameId;
+    this.openOverlay("statistics");
+  }
 
   totalPlaytimeHours = $derived.by(() => {
     const mins = this.games.reduce((acc, g) => acc + (g.playtimeMinutes || 0), 0);
@@ -666,7 +579,7 @@ class ConsolePlusStore {
         this.clearIntroTimers();
         this.enterGameSuspend();
       }),
-      listen_event("game:exited", ({ id, sessionMinutes }) => {
+      listen_event("game:exited", ({ id, sessionMinutes, unlocks }) => {
         this.lastSessionMinutes = {
           ...this.lastSessionMinutes,
           [id]: sessionMinutes,
@@ -701,6 +614,10 @@ class ConsolePlusStore {
             kind: "session",
           });
         }
+        for (const entry of unlocks ?? []) {
+          this.pushToast({ kind: "trophy", title: entry.title, subtitle: entry.gameId ? finishedGame?.title : "Library milestone" });
+        }
+        void this.refreshAchievements();
       }),
       listen_event("system:status", (status) => {
         const wasConnected = Boolean(this.systemStatus.controller?.connected);
@@ -782,6 +699,7 @@ class ConsolePlusStore {
     ]);
     if (games.status === "fulfilled") {
       this.games = games.value;
+      void this.refreshAchievements();
       const defaultGame = this.orderedGames[0];
       this.focusedGameId ||= defaultGame?.id ?? "";
     }
@@ -795,6 +713,7 @@ class ConsolePlusStore {
     }
     if (settings.status === "fulfilled") {
       this.settings = settings.value;
+      if (settings.value.steamApiKey || (settings.value.raApiKey && settings.value.raUsername)) void this.syncAchievements(true);
       this.applySettingsSideEffects(settings.value);
       // Home opens on the mode's tab.
       if (this.stage !== "main") this.activeTab = MODES[settings.value.mode ?? "gaming"].tab;
@@ -1296,7 +1215,7 @@ class ConsolePlusStore {
         | "controller"
         | "apps"
         | "displays"
-        | "modes" | "bluetooth" | "notifications" | "input" | "defaults" | "power" | "datetime" | "storage" | "library"
+        | "modes" | "bluetooth" | "notifications" | "input" | "defaults" | "power" | "datetime" | "storage" | "library" | "achievements"
         | "accessibility";
       editGameId?: string | null;
       dockId?: string;
@@ -1322,7 +1241,8 @@ class ConsolePlusStore {
     this.overlayStack = [...this.overlayStack, kind];
     const initialId =
       opts?.focusId ??
-      (kind === "control-center" ? this.controlCenterInitialDock : undefined);
+      (kind === "trophies" && this.trophiesTargetGameId ? `tr-game-${this.trophiesTargetGameId}` :
+       kind === "control-center" ? this.controlCenterInitialDock : undefined);
     focusManager.pushScope(kind, initialId);
   }
 
@@ -1557,6 +1477,7 @@ class ConsolePlusStore {
   async createGame(input: NewGameInput): Promise<Game> {
     const created = await add_game(input);
     this.games = [created, ...this.games.filter((g) => g.id !== created.id)];
+    void this.refreshAchievements();
     this.focusedGameId = created.id;
     this.focusedRibbonId = created.id;
     return created;
@@ -1566,6 +1487,7 @@ class ConsolePlusStore {
   async addCloudGame(service: string, title: string, link: string): Promise<Game> {
     const created = await add_cloud_game(service, title, link);
     this.games = [created, ...this.games.filter((g) => g.id !== created.id)];
+    void this.refreshAchievements();
     this.pushToast({ title: "Added to your library", subtitle: created.title, kind: "info" });
     return created;
   }
@@ -1574,9 +1496,16 @@ class ConsolePlusStore {
   async reloadGames(): Promise<void> {
     try {
       this.games = await get_games();
+      await this.refreshAchievements();
     } catch (error) {
       this.reportCommandError("Could not load the library", error);
     }
+  }
+
+  async setRetroGameId(id: string, raId: number | null) {
+    const updated = await set_ra_game_id(id, raId);
+    this.games = this.games.map(g => g.id === id ? updated : g);
+    await this.refreshAchievements();
   }
 
   async saveEditedGame(game: Game): Promise<Game> {
@@ -1589,6 +1518,7 @@ class ConsolePlusStore {
     try {
       await remove_game(id);
       this.games = this.games.filter((g) => g.id !== id);
+      void this.refreshAchievements();
       if (this.focusedGameId === id) {
         this.focusedGameId = this.orderedGames[0]?.id ?? "";
       }
