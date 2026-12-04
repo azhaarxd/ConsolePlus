@@ -10,6 +10,7 @@ mod launch;
 mod lutris;
 mod model;
 mod notifications;
+mod osk;
 mod paths;
 mod platform;
 mod polkit;
@@ -761,6 +762,11 @@ pub(crate) fn wake_from_controller(app: &AppHandle) {
         if ensure_unlocked(&state).is_err() {
             return;
         }
+        // PS over the app keyboard puts it away first.
+        if osk::is_open() {
+            osk::close(&app).await;
+            return;
+        }
         if state.boxes.is_showing() && !state.shell_has_focus() {
             boxes::open_menu(&app).await;
             return;
@@ -1090,6 +1096,10 @@ pub fn run() {
             power::power_profiles,
             power::set_power_profile,
             polkit::polkit_respond,
+            osk::open_osk,
+            osk::close_osk,
+            osk::osk_type,
+            osk::osk_key,
             polkit::polkit_cancel,
             system_settings::about_system,
             system_settings::storage_usage,

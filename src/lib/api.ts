@@ -926,3 +926,27 @@ export async function save_input_settings(settings: InputSettings): Promise<void
   if (!IS_MOCK) return invoke("save_input_settings", { settings });
   mockInput = { ...settings };
 }
+
+// ---------------------------------------------------------------------------
+// The keyboard for apps in boxes (osk.rs). The preview has no second window, so it only
+// reports what would be typed.
+// ---------------------------------------------------------------------------
+
+export type OskKey = "backspace" | "enter" | "tab" | "left" | "right" | "up" | "down" | "escape";
+
+export async function open_osk(): Promise<void> {
+  if (!IS_MOCK) return invoke("open_osk");
+  emitMock("osk:visible", true);
+}
+export async function close_osk(): Promise<void> {
+  if (!IS_MOCK) return invoke("close_osk");
+  emitMock("osk:visible", false);
+}
+export async function osk_type(text: string): Promise<void> {
+  if (!IS_MOCK) return invoke("osk_type", { text });
+  console.info("[preview] would type", JSON.stringify(text));
+}
+export async function osk_key(key: OskKey): Promise<void> {
+  if (!IS_MOCK) return invoke("osk_key", { key });
+  console.info("[preview] would press", key);
+}

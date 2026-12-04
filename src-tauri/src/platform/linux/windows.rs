@@ -56,6 +56,8 @@ struct Workspace {
 struct Client {
     address: String,
     #[serde(default)]
+    title: String,
+    #[serde(default)]
     workspace: Workspace,
     #[serde(default)]
     pid: i64,
@@ -108,7 +110,7 @@ pub async fn shell() -> Option<Shell> {
         .await
         .ok()?
         .into_iter()
-        .find(|client| client.pid == me && client.mapped)
+        .find(|client| client.pid == me && client.mapped && client.title != OSK_TITLE)
         .map(|client| Shell {
             address: client.address,
             origin: (client.at[0], client.at[1]),
@@ -188,6 +190,128 @@ async fn eval_or(lua: &str, fallback: &[Vec<String>]) {
         argv.extend(args.iter().map(String::as_str));
         let _ = system::output("hyprctl", &argv).await;
     }
+}
+
+/// The on-screen keyboard's window title. Console+'s windows share its pid and class, so
+/// this is what tells the keyboard from the shell.
+pub const OSK_TITLE: &str = "Console+ Keyboard";
+
+#[derive(Deserialize)]
+struct Monitor {
+    #[serde(default)]
+    x: i32,
+    #[serde(default)]
+    y: i32,
+    width: i32,
+    height: i32,
+    #[serde(default = "one")]
+    scale: f64,
+    #[serde(default)]
+    transform: i32,
+    #[serde(default)]
+    focused: bool,
+}
+
+fn one() -> f64 {
+    1.0
+}
+
+/// The focused monitor's area in layout (logical) pixels.
+pub async fn focused_monitor() -> Option<Rect> {
+    let out = system::output("hyprctl", &["monitors", "-j"]).await.ok()?;
+    let monitors: Vec<Monitor> = serde_json::from_slice(&out.stdout).ok()?;
+    let monitor = monitors.iter().find(|m| m.focused).or(monitors.first())?;
+    let scale = if monitor.scale > 0.0 { monitor.scale } else { 1.0 };
+    let (width, height) = if monitor.transform % 2 == 1 {
+        (monitor.height, monitor.width)
+    } else {
+        (monitor.width, monitor.height)
+    };
+    Some(Rect {
+        x: monitor.x,
+        y: monitor.y,
+        width: (f64::from(width) / scale).round() as i32,
+        height: (f64::from(height) / scale).round() as i32,
+    })
+}
+
+/// This process's mapped window titled `title`, waiting up to `wait` for it to appear.
+pub async fn own_window_titled(title: &str, wait: std::time::Duration) -> Option<String> {
+    let me = i64::from(std::process::id());
+    let deadline = tokio::time::Instant::now() + wait;
+    loop {
+        if let Ok(clients) = clients().await {
+            if let Some(client) = clients
+                .into_iter()
+                .find(|client| client.pid == me && client.mapped && client.title == title)
+            {
+                return Some(client.address);
+            }
+        }
+        if tokio::time::Instant::now() >= deadline {
+            return None;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(40)).await;
+    }
+}
+
+/// Adds the keyboard's window rule once per compositor config: float and pinned, and never
+/// focused, so the app in the box keeps the keyboard focus that typing goes to. A config
+/// reload drops the rule and the Lua flag together.
+pub async fn ensure_keyboard_rule() {
+    let lua = format!(
+        concat!(
+            "(function() if consoleplus_osk_rule then return end; ",
+            "hl.window_rule({{ name = \"consoleplus-osk\", ",
+            "match = {{ class = \"^consoleplus$\", title = \"^{}$\" }}, ",
+            "float = true, pin = true, no_initial_focus = true, no_focus = true, ",
+            "border_size = 0, decorate = false, no_shadow = true, no_dim = true }}); ",
+            "consoleplus_osk_rule = true end)()"
+        ),
+        lua_escape(&OSK_TITLE.replace('+', "\\+"))
+    );
+    eval_or(&lua, &[]).await;
+}
+
+/// Puts the keyboard window at `rect`, above everything, without focusing it.
+pub async fn place_keyboard(address: &str, rect: Rect) {
+    let sel = format!("address:{address}");
+    let lua = format!(
+        concat!(
+            "(function() ",
+            "hl.dispatch(hl.dsp.window.float({{ action = \"on\", window = \"{sel}\" }})); ",
+            "hl.dispatch(hl.dsp.window.resize({{ x = {w}, y = {h}, relative = false, window = \"{sel}\" }})); ",
+            "hl.dispatch(hl.dsp.window.move({{ x = {x}, y = {y}, relative = false, window = \"{sel}\" }})); ",
+            "hl.dispatch(hl.dsp.window.pin({{ action = \"on\", window = \"{sel}\" }})); ",
+            "hl.dispatch(hl.dsp.window.alter_zorder({{ mode = \"top\", window = \"{sel}\" }})) ",
+            "end)()"
+        ),
+        sel = sel,
+        w = rect.width,
+        h = rect.height,
+        x = rect.x,
+        y = rect.y,
+    );
+    eval_or(
+        &lua,
+        &[
+            vec!["setfloating".into(), sel.clone()],
+            vec!["resizewindowpixel".into(), format!("exact {} {},{sel}", rect.width, rect.height)],
+            vec!["movewindowpixel".into(), format!("exact {} {},{sel}", rect.x, rect.y)],
+            vec!["pin".into(), sel.clone()],
+        ],
+    )
+    .await;
+}
+
+/// Gives keyboard focus to `address`.
+pub async fn focus(address: &str) {
+    let sel = format!("address:{address}");
+    eval_or(
+        &format!(r#"hl.dispatch(hl.dsp.focus({{ window = "{sel}" }}))"#),
+        &[vec!["focuswindow".into(), sel.clone()]],
+    )
+    .await;
 }
 
 /// A window that appeared after `before` was taken and whose class matches `class`. Covers

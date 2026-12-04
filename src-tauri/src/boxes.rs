@@ -90,6 +90,12 @@ impl Boxes {
         }
     }
 
+    /// The window of the box in front (the first shown), once it has one.
+    pub fn front_address(&self) -> Option<String> {
+        let unit = self.shown.lock().unwrap().first().cloned()?;
+        self.get(&unit).ok()?.address
+    }
+
     fn get(&self, unit: &str) -> Result<AppBox> {
         self.list
             .lock()
@@ -253,6 +259,10 @@ async fn apply(state: &AppState, entry: &AppBox) -> Result<()> {
 
 /// Takes every box off screen, keeping the apps open. The caller shows Home or hides the shell.
 pub async fn park_all(app: &AppHandle) {
+    // Nothing on screen to type into any more.
+    if crate::osk::is_open() {
+        crate::osk::close(app).await;
+    }
     let state = app.state::<AppState>();
     let shown = std::mem::take(&mut *state.boxes.shown.lock().unwrap());
     if shown.is_empty() {

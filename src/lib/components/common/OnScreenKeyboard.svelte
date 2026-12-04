@@ -1,6 +1,5 @@
-<!-- A controller keyboard for the shell's own text fields: letters with Shift, a symbols
-     layer, Space (Triangle), Delete (Square) and Done. It types through callbacks; the field
-     owns the text. -->
+<!-- A controller keyboard: letters with Shift (L2), a symbols layer, Space (Triangle),
+     Delete (Square) and Done. It types through callbacks; whoever shows it owns the text. -->
 <script lang="ts">
   import { onMount } from "svelte";
   import { focusable } from "../../focus.svelte";
@@ -65,7 +64,10 @@
       const button = (event as CustomEvent<string>).detail;
       if (button === "square") erase();
       else if (button === "triangle") type(" ");
-      else return;
+      else if (button === "l2" && !symbols) {
+        playSelect();
+        shift = !shift;
+      } else return;
       event.preventDefault();
     };
     window.addEventListener("consoleplus:keyboard-shortcut", onShortcut);

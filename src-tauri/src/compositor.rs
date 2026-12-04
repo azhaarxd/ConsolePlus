@@ -1,5 +1,6 @@
 use crate::{
     model::{DeckError, Result},
+    platform::windows,
     system, AppState,
 };
 use std::time::Duration;
@@ -13,6 +14,8 @@ struct HyprIntOption {
 struct HyprClient {
     address: String,
     pid: i64,
+    #[serde(default)]
+    title: String,
     #[serde(default)]
     floating: bool,
     #[serde(default)]
@@ -131,7 +134,11 @@ async fn find_consoleplus_client() -> Result<Option<(HyprClient, Vec<HyprClient>
         let clients: Vec<HyprClient> = serde_json::from_slice(&raw.stdout)?;
         if let Some(pos) = clients
             .iter()
-            .position(|c| c.pid == i64::from(std::process::id()) && valid_hypr_address(&c.address))
+            .position(|c| {
+                c.pid == i64::from(std::process::id())
+                    && c.title != windows::OSK_TITLE
+                    && valid_hypr_address(&c.address)
+            })
         {
             let mut rest = clients;
             let me = rest.swap_remove(pos);
@@ -183,7 +190,7 @@ pub(crate) async fn present_hyprland_overlay(state: &AppState, prior_game_fs: i3
             "function() ",
             "local me, game = nil, nil; ",
             "for _, w in ipairs(hl.get_windows()) do ",
-            "if w.pid == {my_pid} then me = w end; ",
+            "if w.pid == {my_pid} and w.title ~= \"{osk_title}\" then me = w end; ",
             "if \"{game_addr_lua}\" ~= \"\" and w.address == \"{game_addr_lua}\" then game = w end; ",
             "end; ",
             "if not me then return end; ",
@@ -201,6 +208,7 @@ pub(crate) async fn present_hyprland_overlay(state: &AppState, prior_game_fs: i3
             "end"
         ),
         my_pid = my_pid,
+        osk_title = windows::OSK_TITLE,
         game_addr_lua = game_addr_lua,
         mw = mw,
         mh = mh,

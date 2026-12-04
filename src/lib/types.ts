@@ -118,6 +118,7 @@ export type ConsolePlusEventMap = {
   "polkit:prompt": { cookie: string; text: string; echo: boolean };
   "polkit:message": { cookie: string; text: string; error: boolean };
   "polkit:done": { cookie: string; success: boolean };
+  "osk:visible": boolean;
 };
 
 /** polkit asking for a password (or other PAM answer) before a privileged change. */

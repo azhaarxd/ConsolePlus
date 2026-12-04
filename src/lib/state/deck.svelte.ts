@@ -16,6 +16,8 @@ import {
   set_power_profile,
   polkit_respond,
   polkit_cancel,
+  open_osk,
+  close_osk,
   type DesktopApp,
   activate_mock_home_events,
   add_game,
@@ -370,6 +372,8 @@ class ConsolePlusStore {
   sessionLocked = $state(false);
   /** polkit requests waiting for the user, oldest (the one shown) first. */
   polkitRequests = $state<PolkitView[]>([]);
+  /** The keyboard for apps is up; its own window takes the controller. */
+  oskOpen = $state(false);
   windowRevealed = $state<boolean>(IS_MOCK);
   profileDissolving = $state<boolean>(false);
   homeIntroPhase = $state<HomeIntroPhase>("ready");
@@ -712,6 +716,7 @@ class ConsolePlusStore {
         this.updatePolkit(cookie, (view) => ({ ...view, message: { text, error }, busy: error ? false : view.busy }));
       }),
       listen_event("polkit:done", ({ cookie }) => this.finishPolkit(cookie)),
+      listen_event("osk:visible", (visible) => { this.oskOpen = visible; }),
       listen_event("apps:box-menu", () => this.showBoxMenu()),
       listen_event("apps:box-closed", ({ name, opened }) => {
         if (!opened) this.pushToast({ kind: "info", title: `${name} didn't open a window`, subtitle: "It may have opened in an app that was already running." });
@@ -1146,6 +1151,17 @@ class ConsolePlusStore {
       const unit = this.shownBoxes[0];
       void this.runBoxAction(() => show_app_box(unit));
     }
+  }
+
+  /** Box menu → Keyboard: back to the app, with the keyboard over it. */
+  openAppKeyboard(unit = this.shownBoxes[0]): void {
+    if (!unit) return;
+    playSelect();
+    this.hideBoxMenu();
+    void this.runBoxAction(async () => {
+      await show_app_box(unit);
+      await open_osk();
+    });
   }
 
   returnToBox(unit = this.shownBoxes[0]): void {
@@ -1669,14 +1685,19 @@ class ConsolePlusStore {
     // A password prompt is modal: it takes every button until it's answered or cancelled.
     if (this.polkitRequests.length > 0) {
       if (button === "circle") this.cancelPolkit();
-      else if (button === "square" || button === "triangle") this.keyboardShortcut(button);
+      else if (button === "square" || button === "triangle" || button === "l2") this.keyboardShortcut(button);
       else if (button === "up" || button === "down" || button === "left" || button === "right") {
         focusManager.move(button);
       } else if (button === "cross") focusManager.selectCurrent();
       return;
     }
+    // The keyboard window handles the controller while it's up; Circle or PS put it away.
+    if (this.oskOpen) {
+      if (button === "circle" || button === "ps") void close_osk();
+      return;
+    }
     // Delete and Space on an on-screen keyboard, when one is showing.
-    if ((button === "square" || button === "triangle") && this.keyboardShortcut(button)) return;
+    if ((button === "square" || button === "triangle" || button === "l2") && this.keyboardShortcut(button)) return;
     if (this.drivePrompt) {
       if (button === "circle" || button === "ps") this.cancelDrivePrompt();
       return;

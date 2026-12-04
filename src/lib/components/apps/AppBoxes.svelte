@@ -65,7 +65,10 @@
   const menu = $derived.by((): MenuItem[] => {
     if (!active) return [];
     const unit = active.unit;
-    const items: MenuItem[] = [{ id: "box-menu-return", label: `Return to ${active.name}`, run: () => deck.returnToBox(unit) }];
+    const items: MenuItem[] = [
+      { id: "box-menu-return", label: `Return to ${active.name}`, run: () => deck.returnToBox(unit) },
+      { id: "box-menu-keyboard", label: "Keyboard", detail: `Type into ${active.name}`, run: () => deck.openAppKeyboard(unit) },
+    ];
     if (active.layout !== "full") items.push({ id: "box-menu-full", label: "Full Screen", run: () => deck.setBoxLayout(unit, "full") });
     if (active.layout !== "boxed") items.push({ id: "box-menu-boxed", label: "Show in a Box", run: () => deck.setBoxLayout(unit, "boxed") });
     if (active.layout !== "left") items.push({ id: "box-menu-left", label: "Snap Left", run: () => deck.setBoxLayout(unit, "left") });

@@ -25,6 +25,12 @@ optdepends=(
   'upower: laptop battery telemetry'
   'wine: launch discovered Windows executables'
   'wireplumber: PipeWire volume control'
+  'wtype: on-screen keyboard for apps in boxes'
+  'gnome-keyring: saved app logins in the Console+ session'
+  'power-profiles-daemon: power profiles and modes'
+  'hyprsunset: night light'
+  'brightnessctl: brightness when logind cannot set it'
+  'pciutils: graphics names in Settings > About'
 )
 source=()
 sha256sums=()
@@ -35,7 +41,7 @@ prepare() {
   mkdir -p "$srcdir/$pkgname"
   tar -C "$project_root" \
     --exclude='.git' --exclude='node_modules' --exclude='dist' --exclude='target' --exclude='gen' \
-    -cf - src src-tauri public integration README.md index.html package.json package-lock.json \
+    -cf - src src-tauri public integration README.md index.html osk.html package.json package-lock.json \
     svelte.config.js tsconfig.json vite.config.ts | tar -xf - -C "$srcdir/$pkgname"
   cd "$srcdir/$pkgname"
   npm ci --no-audit --no-fund
