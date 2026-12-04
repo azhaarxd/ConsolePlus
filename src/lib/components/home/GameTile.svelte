@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { sourceBadge, sourceLabel } from "../../gameSource";
   import { focusable } from "../../focus.svelte";
   import type { HomeIntroPhase, HomeRibbonItem } from "../../state/deck.svelte";
   import PlayStationLogo from "../common/PlayStationLogo.svelte";
@@ -22,6 +23,15 @@
           {#if item.game.art.grid}
             <img src={item.game.art.grid} alt="" draggable="false" loading={Math.abs(index - selectedIndex) < 10 ? "eager" : "lazy"} />
           {:else}<span class="initial">{item.title.slice(0, 2).toUpperCase()}</span>{/if}
+          {#if item.game.source === "cloud"}
+            <span class="hdd-badge" title={sourceLabel(item.game)} aria-label={sourceLabel(item.game)}>
+              <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d="M7 19a4.5 4.5 0 0 1-.6-9A6.5 6.5 0 0 1 18.6 8.6 5.2 5.2 0 0 1 18 19Z" />
+              </svg>
+            </span>
+          {:else if sourceBadge(item.game)}
+            <span class="platform-badge" title={sourceLabel(item.game)}>{sourceBadge(item.game)}</span>
+          {/if}
           {#if item.game.source === "drive"}
             <span class="hdd-badge" title="External HDD" aria-label="External HDD">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -55,9 +65,9 @@
             </svg>
           {:else}
             <svg class="service-mark" viewBox="0 0 64 64" aria-hidden="true">
-              <defs><linearGradient id="now-blue" x2=".85" y2="1"><stop stop-color="#36c9ee"/><stop offset="1" stop-color="#137db4"/></linearGradient></defs>
-              <path d="M12 5c5-4 20 2 31 8 13 8 20 14 19 19-1 6-13 15-25 22-12 7-21 10-25 7-7-5-9-49 0-56Z" fill="url(#now-blue)"/>
-              <g transform="translate(17 19)" color="white"><PlayStationLogo size={31} /></g>
+              <defs><linearGradient id="cloud-blue" x2=".85" y2="1"><stop stop-color="#5fd3f5"/><stop offset="1" stop-color="#2b6fd6"/></linearGradient></defs>
+              <path d="M18 50a12 12 0 0 1-1.5-23.9A17 17 0 0 1 49 23a13.5 13.5 0 0 1-1 27Z" fill="url(#cloud-blue)"/>
+              <path d="m28 29 12 7.5L28 44Z" fill="white"/>
             </svg>
           {/if}
         {:else if item.kind === "library"}
@@ -90,6 +100,7 @@
   .cover img { display: block; width: 100%; height: 100%; object-fit: cover; }
   .hdd-badge { position: absolute; right: 8px; bottom: 8px; width: 26px; height: 26px; padding: 4px; border-radius: 7px; background: rgba(10, 14, 22, 0.78); border: 1px solid rgb(var(--fg-rgb) / 0.22); color: #eef2ff; display: grid; place-items: center; backdrop-filter: blur(6px); pointer-events: none; box-shadow: 0 2px 8px rgb(var(--shade-rgb) / 0.45); }
   .hdd-badge svg { width: 100%; height: 100%; }
+  .platform-badge { position: absolute; right: 8px; bottom: 8px; padding: 3px 7px; border-radius: 7px; background: rgba(10, 14, 22, 0.78); border: 1px solid rgb(var(--fg-rgb) / 0.22); color: #eef2ff; font-size: 13px; font-weight: 600; letter-spacing: .02em; backdrop-filter: blur(6px); pointer-events: none; }
   .initial { font-size: 42px; font-weight: 300; }
   .explore-icon { width: 53%; height: 53%; }
   .service-mark { width: 50%; height: 50%; }

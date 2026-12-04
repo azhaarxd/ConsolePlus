@@ -89,14 +89,26 @@ const previewLibrary = [
   { id: "san-andreas", title: "Grand Theft Auto: San Andreas", minutes: 110, hoursAgo: 250 },
   { id: "stardust", title: "Super Stardust™ Ultra", minutes: 55, hoursAgo: 310 },
 ];
-let mockGames: Game[] = previewLibrary.map(({ id, title, minutes, hoursAgo }) => ({
+let mockGames: Game[] = previewLibrary.map(({ id, title, minutes, hoursAgo }): Game => ({
   id, title, source: "custom", launchCmd: "preview " + id, useGamescope: false,
   art: {
     grid: "/console/" + id + "-cover.webp",
     hero: id === "astro" ? "/console/adventure.webp" : "/console/" + id + "-scene.webp",
   },
   lastPlayed: hoursAgoIso(hoursAgo), playtimeMinutes: minutes,
-}));
+})).concat([
+  {
+    id: "emu-5f1c0de2a9b47e31", title: "Metroid Fusion", source: "emulator",
+    launchCmd: "mgba-qt -f '/home/you/ROMs/gba/Metroid Fusion (USA).gba'", useGamescope: false, art: {},
+    playtimeMinutes: 42, lastPlayed: hoursAgoIso(400), platform: "gba", emulatorId: "mgba",
+    romPath: "/home/you/ROMs/gba/Metroid Fusion (USA).gba",
+  },
+  {
+    id: "cloud-preview", title: "Halo Infinite", source: "cloud",
+    launchCmd: "chromium --app=https://www.xbox.com/play/games/halo-infinite/9PP5G1F0C2B6", useGamescope: false,
+    art: {}, playtimeMinutes: 0, cloudService: "xcloud",
+  },
+]);
 
 const mockMediaApps: MediaApp[] = [
   {
@@ -1145,4 +1157,127 @@ export async function exit_desktop_mode(): Promise<void> {
   if (!IS_MOCK) return invoke("exit_desktop_mode");
   mockDesktop.active = false;
   emitMock("desktop:mode", false);
+}
+
+// --- Library sources (Steam, emulators, ROM folders) ---
+
+export type InstalledEmulator = {
+  id: string;
+  name: string;
+  command: string[];
+  /** Its Flatpak ID, when it is one. */
+  flatpak?: string | null;
+  platforms: string[];
+};
+export type LibraryPlatform = { id: string; name: string; emulators: string[]; chosen?: string | null };
+export type RomFolder = {
+  path: string;
+  custom: boolean;
+  roms: number;
+  /** Flatpak emulators that can't read it yet: [id, name]. */
+  blocked: [string, string][];
+};
+export type LibrarySources = {
+  steamFound: boolean;
+  steamGames: number;
+  emulators: InstalledEmulator[];
+  platforms: LibraryPlatform[];
+  folders: RomFolder[];
+};
+
+const mockSources: LibrarySources = {
+  steamFound: true,
+  steamGames: 0,
+  emulators: [
+    { id: "dolphin", name: "Dolphin", command: ["flatpak", "run", "org.DolphinEmu.dolphin-emu"],
+      flatpak: "org.DolphinEmu.dolphin-emu", platforms: ["gamecube", "wii", "gcwii"] },
+    { id: "mgba", name: "mGBA", command: ["/usr/bin/mgba-qt"], platforms: ["gba", "gb", "gbc"] },
+    { id: "retroarch", name: "RetroArch", command: ["/usr/bin/retroarch"], platforms: ["gb", "gba", "gbc", "snes"] },
+  ],
+  platforms: [],
+  folders: [
+    { path: "/home/you/ROMs", custom: false, roms: 1, blocked: [] },
+    { path: "/home/you/Games/GameCube", custom: false, roms: 3, blocked: [["dolphin", "Dolphin"]] },
+  ],
+};
+const MOCK_PLATFORM_NAMES: [string, string][] = [
+  ["nes", "NES"], ["snes", "Super Nintendo"], ["n64", "Nintendo 64"], ["gb", "Game Boy"],
+  ["gbc", "Game Boy Color"], ["gba", "Game Boy Advance"], ["nds", "Nintendo DS"], ["3ds", "Nintendo 3DS"],
+  ["gamecube", "GameCube"], ["wii", "Wii"], ["wiiu", "Wii U"], ["switch", "Switch"], ["psx", "PlayStation"],
+  ["ps2", "PlayStation 2"], ["psp", "PSP"], ["ps3", "PlayStation 3"], ["megadrive", "Mega Drive"],
+];
+function mockPlatforms(): LibraryPlatform[] {
+  const choices = mockSettings.emulatorChoices ?? {};
+  return MOCK_PLATFORM_NAMES.map(([id, name]) => {
+    const emulators = mockSources.emulators.filter((e) => e.platforms.includes(id)).map((e) => e.id);
+    const chosen = choices[id] && emulators.includes(choices[id]) ? choices[id] : emulators[0] ?? null;
+    return { id, name, emulators, chosen };
+  });
+}
+
+export async function library_sources(): Promise<LibrarySources> {
+  if (!IS_MOCK) return invoke("library_sources");
+  const custom = mockSettings.romFolders ?? [];
+  const folders = mockSources.folders.filter((folder) => !folder.custom || custom.includes(folder.path));
+  for (const path of custom) {
+    if (!folders.some((folder) => folder.path === path)) folders.push({ path, custom: true, roms: 0, blocked: [] });
+  }
+  return structuredClone({ ...mockSources, folders, platforms: mockPlatforms() });
+}
+export async function grant_emulator_access(emulator: string, folder: string): Promise<void> {
+  if (!IS_MOCK) return invoke("grant_emulator_access", { emulator, folder });
+  for (const entry of mockSources.folders) {
+    if (entry.path === folder) entry.blocked = entry.blocked.filter(([id]) => id !== emulator);
+  }
+}
+export const rescan_library = (): Promise<void> => IS_MOCK ? Promise.resolve() : invoke("rescan_library");
+export const apply_emulator_choices = (): Promise<number> => IS_MOCK
+  ? Promise.resolve(0) : invoke("apply_emulator_choices");
+
+// --- Cloud gaming ---
+
+export type CloudService = {
+  id: string;
+  name: string;
+  url: string;
+  /** Opens in its own app. */
+  app: boolean;
+  /** The browser its web version opens in, if one is installed. */
+  browser?: string | null;
+};
+const mockCloud: CloudService[] = [
+  { id: "geforcenow", name: "GeForce NOW", url: "https://play.geforcenow.com/", app: false, browser: "Chromium" },
+  { id: "xcloud", name: "Xbox Cloud Gaming", url: "https://www.xbox.com/play", app: false, browser: "Chromium" },
+  { id: "luna", name: "Amazon Luna", url: "https://luna.amazon.com/", app: false, browser: "Chromium" },
+  { id: "boosteroid", name: "Boosteroid", url: "https://cloud.boosteroid.com/", app: false, browser: "Chromium" },
+];
+const MOCK_CLOUD_HOSTS: Record<string, string[]> = {
+  geforcenow: ["play.geforcenow.com"],
+  xcloud: ["www.xbox.com", "xbox.com"],
+  luna: ["luna.amazon.com", "luna.amazon.co.uk", "luna.amazon.de"],
+  boosteroid: ["cloud.boosteroid.com"],
+};
+export const cloud_services = (): Promise<CloudService[]> => IS_MOCK
+  ? Promise.resolve(structuredClone(mockCloud)) : invoke("cloud_services");
+export async function open_cloud_service(id: string): Promise<void> {
+  if (!IS_MOCK) return invoke("open_cloud_service", { id });
+  console.info("[mock] open cloud service", id);
+}
+export async function add_cloud_game(service: string, title: string, link: string): Promise<Game> {
+  if (!IS_MOCK) return invoke("add_cloud_game", { service, title, link });
+  const entry = mockCloud.find((s) => s.id === service);
+  if (!entry) throw new Error("Unknown cloud gaming service.");
+  if (!title.trim()) throw new Error("Enter the game's name.");
+  const trimmed = link.trim();
+  if (!trimmed.startsWith("https://")) throw new Error("Use the game's full https:// link.");
+  const host = trimmed.slice(8).split(/[/?#]/)[0].toLowerCase();
+  if (!MOCK_CLOUD_HOSTS[service].includes(host)) throw new Error(`That link isn't for ${entry.name}.`);
+  if (/\s/.test(trimmed)) throw new Error("The link can't contain spaces.");
+  const created: Game = {
+    id: "cloud-" + Date.now().toString(36), title: title.trim(), source: "cloud",
+    launchCmd: "chromium --app=" + trimmed, useGamescope: false, art: {}, playtimeMinutes: 0,
+    cloudService: service,
+  };
+  mockGames = [created, ...mockGames];
+  return structuredClone(created);
 }

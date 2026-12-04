@@ -33,7 +33,7 @@
       return deck.focusedMediaApp?.icon ?? "";
     }
     if (ribbonItem.kind === "explore") return exploreStories[deck.exploreStory].background;
-    if (ribbonItem.kind === "service") return ribbonItem.id === "ps-plus" ? "/console/plus-november.webp" : "/console/now-november.webp";
+    if (ribbonItem.kind === "service") return ribbonItem.id === "ps-plus" ? "/console/plus-november.webp" : "";
     if (ribbonItem.kind === "game") {
       return ribbonItem.game.art.hero ?? ribbonItem.game.art.grid ?? "";
     }

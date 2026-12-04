@@ -3,12 +3,11 @@
   import { focusable } from "../../focus.svelte";
   import { playSelect } from "../../sound";
   import ButtonGlyph from "../common/ButtonGlyph.svelte";
-  import { exploreStories, nowLineup, plusLineup, type ExploreStory } from "../../explore";
-  type Hub = "ps-plus" | "ps-now";
+  import { exploreStories, plusLineup, type ExploreStory } from "../../explore";
+  type Hub = "ps-plus";
   const { kind }: { kind: Hub } = $props();
   const hubs = {
     "ps-plus": { title: "PlayStation Plus", tabs: ["Latest", "The PS Plus Collection", "Game Library"] },
-    "ps-now": { title: "PlayStation Now", tabs: ["Latest", "Games", "Game Library"] },
   };
   const hub = $derived(hubs[kind]);
   const prefix = $derived(kind);
@@ -24,16 +23,9 @@
   }
   const library: Entry = { title: "Game Library", action: () => deck.openOverlay("game-library") };
   const rows = $derived.by<Entry[]>(() => {
-    if (kind === "ps-plus") {
-      if (tab === "Latest") return [article(plusLineup), article(exploreStories[3]), library];
-      if (tab === "The PS Plus Collection") return [article(exploreStories[3]), article(plusLineup)];
-      return [...collection, library];
-    }
-    if (kind === "ps-now") {
-      if (tab === "Latest") return [article(nowLineup), library];
-      return tab === "Game Library" ? [library, ...collection] : [...collection, library];
-    }
-    return tab === "Latest" ? [article(nowLineup), library] : [...collection, library];
+    if (tab === "Latest") return [article(plusLineup), article(exploreStories[3]), library];
+    if (tab === "The PS Plus Collection") return [article(exploreStories[3]), article(plusLineup)];
+    return [...collection, library];
   });
   const current = $derived(rows[selected] ?? rows[0]);
   function selectTab(next: string) { if (tab !== next) { tab = next; selected = 0; } }

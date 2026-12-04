@@ -416,7 +416,41 @@ async fn game_command(
         .into_owned();
     // Decided before wrappers are added: under gamescope a Flatpak's window is gamescope's,
     // which stays in the unit, and the Flatpak rule still finds it there.
-    let mode = Tracking::for_command(&argv);
+    let mode = match (
+        game.data.source,
+        game.data.steam_app_id,
+        &game.data.cloud_service,
+    ) {
+        // The Steam client starts the game; its window carries the app ID.
+        (Source::Steam, Some(app_id), _) => Tracking::WindowClass {
+            class: format!("steam_app_{app_id}"),
+        },
+        // The service's browser profile may already be open, and then takes the link over.
+        (Source::Cloud, _, Some(service)) => Tracking::WindowClass {
+            class: crate::cloud::window_class(service),
+        },
+        _ => Tracking::for_command(&argv),
+    };
+    // Started on its own first, so the game's unit holds only the hand-off and closing the
+    // game never stops the client.
+    if matches!(game.data.source, Source::Steam) && !crate::steam::client_running() {
+        let client: Vec<String> = argv
+            .iter()
+            .filter(|arg| !arg.starts_with("steam://"))
+            .cloned()
+            .collect();
+        let mut command = unit_command(
+            "consoleplus-steam-client",
+            &working_dir,
+            environment.clone(),
+        );
+        command.args(client).kill_on_drop(false);
+        match command.status().await {
+            // Give it time to set up, so the game's link goes to it instead of a second copy.
+            Ok(status) if status.success() => crate::steam::wait_for_client(Duration::from_secs(20)).await,
+            Ok(_) | Err(_) => eprintln!("Console+: starting the Steam client on its own failed; the launch starts it instead."),
+        }
+    }
     // An existing GtkApplication can handle this URI in its own cgroup.
     if native_lutris && lutris_is_open(state).await {
         let private_bus = executable("dbus-run-session", path, &working_dir).await?;
@@ -434,11 +468,17 @@ async fn game_command(
         );
     }
     let settings = state.store.run(|db| storage::settings(db)).await?;
-    let preset = settings
-        .perf_overlay_games
-        .get(&game.id)
-        .copied()
-        .unwrap_or(settings.perf_overlay);
+    // Steam and cloud games run outside this launch (in the Steam client, or a browser that
+    // may already be open), so MangoHud can't be loaded into them from here.
+    let preset = if matches!(game.data.source, Source::Steam | Source::Cloud) {
+        crate::perf::OverlayPreset::Off
+    } else {
+        settings
+            .perf_overlay_games
+            .get(&game.id)
+            .copied()
+            .unwrap_or(settings.perf_overlay)
+    };
     let (mangohud, gamescope_flag) =
         crate::perf::prepare_launch(preset, &mut environment, game.data.use_gamescope).await;
     if game.data.use_gamescope {
@@ -726,7 +766,11 @@ async fn executable(name: &str, path: &str, cwd: &Path) -> Result<PathBuf> {
 }
 
 /// The command for a built-in web app, in the preferred installed browser.
-fn web_app_command(home: &Path, data_home: &Path, app: &crate::browser::WebApp) -> Result<String> {
+pub fn web_app_command(
+    home: &Path,
+    data_home: &Path,
+    app: &crate::browser::WebApp,
+) -> Result<String> {
     use crate::{browser, platform::browsers};
     let installed = browsers::installed(&browsers::Places::system(home, data_home));
     let Some(chosen) = browser::choose(&installed, app.drm) else {
@@ -734,7 +778,10 @@ fn web_app_command(home: &Path, data_home: &Path, app: &crate::browser::WebApp) 
         return Ok(format!("chromium --app={}", app.url));
     };
     if let Err(error) = browser::prepare_profile(chosen, app) {
-        eprintln!("Console+: preparing the {} profile for {}: {error}", chosen.name, app.id);
+        eprintln!(
+            "Console+: preparing the {} profile for {}: {error}",
+            chosen.name, app.id
+        );
     }
     let argv = browser::command(chosen, app);
     shlex::try_join(argv.iter().map(String::as_str))
@@ -808,6 +855,16 @@ pub async fn launch_media(app: &AppHandle, state: &AppState, id: &str) -> Result
         .find(|entry| entry.id == id)
         .ok_or_else(|| DeckError::missing("Media app", id))?;
     let argv = command_parts(&app_entry.launch_cmd)?;
+    spawn_detached(app, state, &app_entry.name, argv).await
+}
+
+/// Starts an app that runs on its own (a media app, a cloud service) and hides Console+.
+pub async fn spawn_detached(
+    app: &AppHandle,
+    state: &AppState,
+    name: &str,
+    argv: Vec<String>,
+) -> Result<()> {
     let home = crate::home()?;
     let path = std::env::var("PATH").unwrap_or_else(|_| "/usr/bin".into());
     let executable = executable(&argv[0], &path, &home).await?;
@@ -822,7 +879,7 @@ pub async fn launch_media(app: &AppHandle, state: &AppState, id: &str) -> Result
         Ok(Ok(status)) if !status.success() => {
             return Err(DeckError::new(
                 "mediaLaunch",
-                format!("{} could not start ({status}).", app_entry.name),
+                format!("{name} could not start ({status})."),
             ));
         }
         Ok(Err(error)) => return Err(error.into()),

@@ -3,7 +3,7 @@
 export type Game = {
   id: string;
   title: string;
-  source: "custom" | "lutris" | "drive";
+  source: GameSource;
   launchCmd: string;
   workingDir?: string;
   env?: Record<string, string>;
@@ -17,7 +17,17 @@ export type Game = {
   }; // local file URLs
   playtimeMinutes: number;
   lastPlayed?: string; // ISO date
+  /** Emulated games: the console (`gba`, `ps2`…), emulator, and ROM file. */
+  platform?: string;
+  emulatorId?: string;
+  romPath?: string;
+  /** Cloud games: the service (`geforcenow`, `xcloud`, `luna`, `boosteroid`). */
+  cloudService?: string;
+  steamAppId?: number;
+  raGameId?: number;
 };
+
+export type GameSource = "custom" | "lutris" | "drive" | "emulator" | "cloud" | "steam";
 
 export type MediaApp = {
   id: string;
@@ -71,6 +81,13 @@ export type Settings = {
   /** Control Center layout, in order; absent means the default. */
   ccDock?: string[] | null;
   ccCards?: string[] | null;
+  /** Library sources: installed Steam games, and ROMs for installed emulators. */
+  librarySteam?: boolean;
+  libraryEmulators?: boolean;
+  /** ROM folders besides the usual ones. */
+  romFolders?: string[];
+  /** The emulator for each console, where chosen. */
+  emulatorChoices?: Record<string, string>;
 };
 
 export type OverlayPreset = "off" | "fps" | "compact" | "full";
