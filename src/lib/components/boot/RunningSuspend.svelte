@@ -1,6 +1,7 @@
 <script lang="ts">
   import { IS_MOCK } from "../../api";
   import { deck } from "../../state/deck.svelte";
+  import { prompts } from "../../prompts.svelte";
   import ButtonGlyph from "../common/ButtonGlyph.svelte";
 
   const game = $derived(deck.runningGame);
@@ -18,7 +19,7 @@
           {/if}
           <div class="meta">
             <h1>{game.title}</h1>
-            <p class="cmd">Running • Press PS Button for Control Center</p>
+            <p class="cmd">Running • Press the {prompts.guideName} for Control Center</p>
           </div>
         </div>
       {/if}
@@ -63,7 +64,7 @@
     border-radius: var(--radius-pill);
     background: rgba(24, 27, 35, 0.55);
     border: 1px solid rgb(var(--fg-rgb) / 0.08);
-    font-size: 13.5px;
+    font-size: calc(13.5px * var(--text-scale, 1));
     font-weight: 400;
     color: rgba(248, 250, 252, 0.72);
     cursor: pointer;
@@ -102,13 +103,13 @@
   }
 
   h1 {
-    font-size: 24px;
+    font-size: calc(24px * var(--text-scale, 1));
     font-weight: 400;
     color: var(--fg);
   }
 
   .cmd {
-    font-size: 13.5px;
+    font-size: calc(13.5px * var(--text-scale, 1));
     font-weight: 300;
     color: var(--text-secondary);
   }
@@ -125,7 +126,7 @@
     padding: 10px 18px;
     border-radius: var(--radius-pill);
     background: rgb(var(--fg-rgb) / 0.1);
-    font-size: 13.5px;
+    font-size: calc(13.5px * var(--text-scale, 1));
     font-weight: 500;
     cursor: pointer;
   }

@@ -4,6 +4,7 @@
   import { PROFILES, deck, type UserProfile } from "../../state/deck.svelte";
   import { playBack, playSelect } from "../../sound";
   import ProfileAvatar from "../common/ProfileAvatar.svelte";
+  import ButtonGlyph from "../common/ButtonGlyph.svelte";
   import type { PowerAction } from "../../types";
 
   const users = PROFILES.filter(p => p.id !== "guest");
@@ -96,7 +97,7 @@
       <path d="M14 2v12m-5.6-8a10.3 10.3 0 1 0 11.2 0"/>
     </svg>
   </button>
-  <div class="select-hint"><span>×</span> Select</div>
+  <div class="select-hint"><ButtonGlyph button="cross" size={29} /> Select</div>
 </section>
 
 {#if menu}
@@ -129,8 +130,8 @@
   .login { --profile-center-y: 50.55%; position: absolute; inset: 0; z-index: 40; font-weight: 300; text-align: center; color: #f1f1f4; }
   header { position: absolute; top: 14.35%; width: 100%; }
   h1 { font-size: 55px; line-height: 1.23; font-weight: 300; animation: appear 420ms 55ms ease both; }
-  header p { margin-top: 20px; font-size: 30px; color: #c1bfc6; animation: appear 430ms 680ms ease both; }
-  time { position: absolute; right: 80px; top: 51px; font-size: 30px; animation: appear 400ms 620ms ease both; }
+  header p { margin-top: 20px; font-size: calc(30px * var(--text-scale, 1)); color: #c1bfc6; animation: appear 430ms 680ms ease both; }
+  time { position: absolute; right: 80px; top: 51px; font-size: calc(30px * var(--text-scale, 1)); animation: appear 400ms 620ms ease both; }
   .track { position: absolute; left: 50%; top: var(--profile-center-y); display: flex; transform: translateX(calc(-176px + var(--offset))); transition: transform 330ms cubic-bezier(.2,.72,.24,1); }
   .user { position: relative; width: 352px; height: 212px; margin-top: -106px; cursor: pointer; color: #f0eff4; transition: opacity 260ms; }
   .user.distant { opacity: .38; }
@@ -144,19 +145,18 @@
     animation: appear 320ms 295ms ease both, focus-arrival 1060ms linear both;
   }
   .plus { font: 500 86px/1 "SST", sans-serif; color: #dddce1; margin-top: -8px; }
-  .name { position: absolute; top: 286px; left: 0; right: 0; font-size: 30px; display: flex; align-items: center; justify-content: center; gap: 6px; animation: appear 360ms 680ms ease both; }
-  .name b { font-size: 28px; color: #edb83c; }
-  .player-indicator { position: absolute; bottom: 271px; left: 50%; width: 42px; transform: translateX(-50%); display: grid; place-items: center; opacity: 0; color: #c9c8ce; line-height: 1; font-size: 17px; transition: opacity 140ms; }
+  .name { position: absolute; top: 286px; left: 0; right: 0; font-size: calc(30px * var(--text-scale, 1)); display: flex; align-items: center; justify-content: center; gap: 6px; animation: appear 360ms 680ms ease both; }
+  .name b { font-size: calc(28px * var(--text-scale, 1)); color: #edb83c; }
+  .player-indicator { position: absolute; bottom: 271px; left: 50%; width: 42px; transform: translateX(-50%); display: grid; place-items: center; opacity: 0; color: #c9c8ce; line-height: 1; font-size: calc(17px * var(--text-scale, 1)); transition: opacity 140ms; }
   .player-indicator.visible { opacity: 1; }
   .player-indicator > * { animation: appear 340ms 650ms ease both; }
   .player-indicator svg { width: 42px; height: 30px; }
-  .options { position: absolute; top: calc(var(--profile-center-y) + 232px); left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 9px; font-size: 23px; font-weight: 500; cursor: pointer; animation: appear 360ms 760ms ease both; }
+  .options { position: absolute; top: calc(var(--profile-center-y) + 232px); left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 9px; font-size: calc(23px * var(--text-scale, 1)); font-weight: 500; cursor: pointer; animation: appear 360ms 760ms ease both; }
   .options i { font: 700 30px/23px sans-serif; color: #3d3a40; background: #bcbac0; border-radius: 5px; width: 32px; height: 25px; }
   .login-power { position: absolute; bottom: 29px; left: 50%; margin-left: -36px; width: 72px; height: 72px; display: grid; place-items: center; border-radius: 50%; background: rgb(var(--fg-rgb) / 0.0706); cursor: pointer; animation: appear 400ms 690ms ease both; }
   .login-power:global([data-focused="true"]) { outline: 3px solid #cac9d1; outline-offset: 4px; }
   .login-power svg { width: 46px; height: 46px; }
-  .select-hint { position: absolute; right: 44px; bottom: 36px; display: flex; align-items: center; gap: 8px; font-size: 23px; font-weight: 500; animation: appear 350ms 780ms ease both; }
-  .select-hint span { width: 29px; height: 29px; font: 400 32px/26px sans-serif; border-radius: 50%; color: #36353b; background: #c9c8ce; }
+  .select-hint { position: absolute; right: 44px; bottom: 36px; display: flex; align-items: center; gap: 8px; font-size: calc(23px * var(--text-scale, 1)); font-weight: 500; animation: appear 350ms 780ms ease both; }
   .committing { pointer-events: none; }
   .committing header, .committing time, .committing .login-power, .committing .select-hint, .committing .name,
   .committing .player-indicator, .committing .user:not(.chosen) { animation: vanish 225ms ease both; }
@@ -164,7 +164,7 @@
   .menu-scrim { position: absolute; inset: 0; z-index: 41; display: grid; place-content: center; background: #0008; }
   .login-menu { width: 460px; padding: 30px 28px; text-align: left; background: #26272d; box-shadow: 0 18px 60px #0007; }
   .login-menu h2 { font-size: 33px; font-weight: 300; margin-bottom: 18px; }
-  .login-menu button { display: flex; justify-content: space-between; width: 100%; padding: 14px; font-size: 24px; border: 2px solid transparent; cursor: pointer; }
+  .login-menu button { display: flex; justify-content: space-between; width: 100%; padding: 14px; font-size: calc(24px * var(--text-scale, 1)); border: 2px solid transparent; cursor: pointer; }
   .login-menu button:global([data-focused="true"]) { border-color: #c5c5cb; background: #fff1; }
   @keyframes appear { from { opacity: 0; } to { opacity: 1; } }
   @keyframes avatar-in { from { transform: scale(.38); } to { transform: scale(1); } }

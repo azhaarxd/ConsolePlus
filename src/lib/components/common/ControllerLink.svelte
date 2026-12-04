@@ -138,7 +138,7 @@
 {/if}
 
 <style>
-  .keyboard-icon { font-size: 30px; }
+  .keyboard-icon { font-size: calc(30px * var(--text-scale, 1)); }
 
   .ps5-ctrl-toast {
     display: flex;
@@ -193,7 +193,7 @@
   }
 
   .toast-title-row strong {
-    font-size: 15.5px;
+    font-size: calc(15.5px * var(--text-scale, 1));
     font-weight: 500;
     color: var(--fg);
     white-space: nowrap;
@@ -204,7 +204,7 @@
   .player-pill {
     padding: 1px 7px;
     border-radius: var(--radius-pill);
-    font-size: 11px;
+    font-size: calc(11px * var(--text-scale, 1));
     font-weight: 600;
     letter-spacing: 0.04em;
     background: rgb(var(--fg-rgb) / 0.16);
@@ -216,7 +216,7 @@
     display: flex;
     align-items: center;
     gap: 7px;
-    font-size: 13px;
+    font-size: calc(13px * var(--text-scale, 1));
     color: rgb(var(--fg-rgb) / 0.76);
   }
 
@@ -226,7 +226,7 @@
 
   .batt-pct {
     font-variant-numeric: tabular-nums;
-    font-size: 12.5px;
+    font-size: calc(12.5px * var(--text-scale, 1));
     color: rgb(var(--fg-rgb) / 0.86);
   }
 
@@ -279,7 +279,7 @@
   }
 
   .ctrl-status-label {
-    font-size: 13.5px;
+    font-size: calc(13.5px * var(--text-scale, 1));
     font-weight: 400;
     color: rgb(var(--fg-rgb) / 0.88);
     max-width: 220px;
@@ -316,13 +316,13 @@
   }
 
   .showcase-meta strong {
-    font-size: 14px;
+    font-size: calc(14px * var(--text-scale, 1));
     font-weight: 500;
     color: var(--fg);
   }
 
   .showcase-meta span {
-    font-size: 12px;
+    font-size: calc(12px * var(--text-scale, 1));
     font-weight: 300;
     color: var(--text-secondary);
   }

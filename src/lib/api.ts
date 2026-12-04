@@ -4,7 +4,9 @@
 import { invoke as tauriInvoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type {
+  ControllerFamily,
   ControllerLink,
+  UnmappedPad,
   FoundGame,
   Game,
   MediaApp,
@@ -151,7 +153,11 @@ let mockSystemStatus: SystemStatus = {
   muted: false,
   wifi: { connected: true, ssid: "HyprDeck-5G", strength: 88 },
   battery: { percent: 84, charging: true },
-  controller: { connected: true, battery: 78, name: "Dual Wireless Controller" },
+  controller: {
+    connected: true, battery: 78, name: "Dual Wireless Controller",
+    // The preview can stand in for other pads: localStorage "consoleplus.mock.family".
+    family: ((typeof localStorage !== "undefined" && localStorage.getItem("consoleplus.mock.family")) || "playstation") as ControllerFamily,
+  },
 };
 
 const DEFAULT_SETTINGS: Settings = {
@@ -949,4 +955,39 @@ export async function osk_type(text: string): Promise<void> {
 export async function osk_key(key: OskKey): Promise<void> {
   if (!IS_MOCK) return invoke("osk_key", { key });
   console.info("[preview] would press", key);
+}
+
+// ---------------------------------------------------------------------------
+// Pads without a button layout (controller.rs). The preview has one, and plays a scripted
+// set of presses while setup listens.
+// ---------------------------------------------------------------------------
+
+export type PadBinding = { target: string; input: string };
+
+let mockUnmapped: UnmappedPad[] = [{ id: 7, name: "USB Gamepad", guid: "03000000790000000600000010010000" }];
+let mockCapture: ReturnType<typeof setInterval> | null = null;
+const MOCK_PRESSES = ["b2", "b1", "b0", "b3", "h0.1", "h0.4", "h0.8", "h0.2", "b4", "b5", "b6", "b7", "b8", "b9", "b12", "+a0", "+a1", "+a2", "+a3", "b10", "b11"];
+
+export const unmapped_controllers = (): Promise<UnmappedPad[]> => IS_MOCK
+  ? Promise.resolve(structuredClone(mockUnmapped))
+  : invoke("unmapped_controllers");
+export async function controller_capture(on: boolean): Promise<void> {
+  if (!IS_MOCK) return invoke("controller_capture", { on });
+  if (mockCapture) clearInterval(mockCapture);
+  mockCapture = null;
+  if (!on || !mockUnmapped[0]) return;
+  const id = mockUnmapped[0].id;
+  let next = 0;
+  mockCapture = setInterval(() => {
+    if (next >= MOCK_PRESSES.length) next = 0;
+    emitMock("controller:raw", { id, input: MOCK_PRESSES[next++] });
+  }, 650);
+}
+export async function save_controller_mapping(guid: string, name: string, bindings: PadBinding[]): Promise<void> {
+  if (!IS_MOCK) return invoke("save_controller_mapping", { guid, name, bindings });
+  const targets = new Set(bindings.map((binding) => binding.target));
+  if (!targets.has("a") || !targets.has("b")) throw new Error("Set at least the bottom and right face buttons.");
+  console.info("[preview] layout", guid, name, bindings.map((b) => `${b.target}:${b.input}`).join(","));
+  mockUnmapped = mockUnmapped.filter((pad) => pad.guid !== guid);
+  emitMock("controller:unmapped", structuredClone(mockUnmapped));
 }

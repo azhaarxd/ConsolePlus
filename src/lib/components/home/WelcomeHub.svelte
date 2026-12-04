@@ -267,7 +267,7 @@
 
   .greeting p {
     margin-top: 4px;
-    font-size: 15px;
+    font-size: calc(15px * var(--text-scale, 1));
     font-weight: 300;
     color: var(--text-secondary);
   }
@@ -282,7 +282,7 @@
     display: inline-flex;
     align-items: center;
     gap: 9px;
-    font-size: 13.5px;
+    font-size: calc(13.5px * var(--text-scale, 1));
     font-weight: 500;
     color: var(--fg);
     cursor: pointer;
@@ -350,14 +350,14 @@
   }
 
   .w-kicker {
-    font-size: 11px;
+    font-size: calc(11px * var(--text-scale, 1));
     font-weight: 600;
     letter-spacing: 0.12em;
     color: var(--text-secondary);
   }
 
   .w-sub {
-    font-size: 12px;
+    font-size: calc(12px * var(--text-scale, 1));
     font-weight: 300;
     color: var(--text-muted);
   }
@@ -367,7 +367,7 @@
     border-radius: var(--radius-pill);
     background: rgba(242, 196, 78, 0.16);
     border: 1px solid rgba(242, 196, 78, 0.4);
-    font-size: 11.5px;
+    font-size: calc(11.5px * var(--text-scale, 1));
     font-weight: 600;
     color: var(--trophy-gold);
   }
@@ -385,14 +385,14 @@
   }
 
   .storage-vals strong {
-    font-size: 28px;
+    font-size: calc(28px * var(--text-scale, 1));
     font-weight: 300;
     color: var(--fg);
     font-variant-numeric: tabular-nums;
   }
 
   .storage-vals span {
-    font-size: 12.5px;
+    font-size: calc(12.5px * var(--text-scale, 1));
     color: var(--text-secondary);
   }
 
@@ -433,7 +433,7 @@
   }
 
   .cup {
-    font-size: 13px;
+    font-size: calc(13px * var(--text-scale, 1));
     line-height: 1;
   }
   .cup.is-plat { color: var(--trophy-platinum); }
@@ -442,14 +442,14 @@
   .cup.is-bronze { color: var(--trophy-bronze); }
 
   .rank-col strong {
-    font-size: 22px;
+    font-size: calc(22px * var(--text-scale, 1));
     font-weight: 400;
     color: var(--fg);
     font-variant-numeric: tabular-nums;
   }
 
   .rank-col small {
-    font-size: 11px;
+    font-size: calc(11px * var(--text-scale, 1));
     color: var(--text-muted);
   }
 
@@ -468,19 +468,19 @@
   }
 
   .w-bottom-inline strong {
-    font-size: 15px;
+    font-size: calc(15px * var(--text-scale, 1));
     font-weight: 500;
   }
 
   .batt-pct {
-    font-size: 14px;
+    font-size: calc(14px * var(--text-scale, 1));
     font-weight: 500;
     color: var(--ps-online);
     font-variant-numeric: tabular-nums;
   }
 
   .recent-name {
-    font-size: 18px;
+    font-size: calc(18px * var(--text-scale, 1));
     font-weight: 500;
     color: var(--fg);
     white-space: nowrap;
@@ -489,7 +489,7 @@
   }
 
   .recent-cta {
-    font-size: 13px;
+    font-size: calc(13px * var(--text-scale, 1));
     color: rgb(var(--fg-rgb) / 0.8);
   }
 

@@ -97,6 +97,31 @@
   --ease-ps-spring: cubic-bezier(0.22, 1, 0.32, 1);
 }
 
+/* High contrast (Settings > Accessibility): full-strength text, solid surfaces, stronger
+   borders and a heavier focus ring. On the root, so dialogs over the screen follow too. */
+:root[data-contrast="high"] {
+  --text-secondary: var(--fg);
+  --text-muted: rgb(var(--fg-rgb) / 0.88);
+  --border-subtle: rgb(var(--fg-rgb) / 0.45);
+  --border-bright: rgb(var(--fg-rgb) / 0.75);
+  --bg-elevated: #0b0c10;
+  --bg-card: #101217;
+  --bg-card-hover: #1d2029;
+  --bg-sheet: #08090c;
+  --bg-pill-rest: rgb(var(--fg-rgb) / 0.22);
+  --bg-pill-focus: rgb(var(--fg-rgb) / 0.42);
+  --focus-ring-width: 4px;
+  --focus-ring-color: #ffffff;
+}
+
+/* Lightweight mode: no blur behind panels, which costs the most to draw. */
+:root[data-lightweight] *,
+:root[data-lightweight] *::before,
+:root[data-lightweight] *::after {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
 *,
 *::before,
 *::after {
@@ -191,12 +216,8 @@ textarea {
   42% { opacity: 0; transform: translateX(70%); }
   100% { opacity: 0; transform: translateX(70%); }
 }
-@media (prefers-reduced-motion: reduce) {
-  .console-screen *, .console-screen *::before, .console-screen *::after {
-    animation-duration: 1ms !important; animation-delay: 0ms !important;
-    animation-iteration-count: 1 !important; transition-duration: 1ms !important;
-  }
-}
+/* Motion follows the console's effects setting (data-effects in App.svelte), which itself
+   follows the system's reduced-motion preference unless the user chose otherwise. */
 /* Settings rows (Toggle, Slider, ChoiceRow) and small pill buttons. Global, because every
    settings screen shares them and scoped copies leave other screens unstyled. */
 .control-row {
@@ -217,11 +238,11 @@ textarea {
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  font-size: 15.5px;
+  font-size: calc(15.5px * var(--text-scale, 1));
   font-weight: 300;
 }
 .control-row.is-selected .control-row-line strong::before { content: "✓ "; }
-.control-row-detail { margin-top: -6px; font-size: 13.5px; font-weight: 300; color: var(--text-secondary); }
+.control-row-detail { margin-top: -6px; font-size: calc(13.5px * var(--text-scale, 1)); font-weight: 300; color: var(--text-secondary); }
 .control-slider-track {
   display: block;
   width: 100%;
@@ -242,7 +263,7 @@ textarea {
   padding: 0 20px;
   border-radius: var(--radius-pill);
   background: rgb(var(--fg-rgb) / 0.1);
-  font-size: 13.5px;
+  font-size: calc(13.5px * var(--text-scale, 1));
   font-weight: 500;
   color: var(--fg);
   cursor: pointer;

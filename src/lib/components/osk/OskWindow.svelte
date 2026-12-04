@@ -109,7 +109,7 @@
     gap: 16px;
   }
   .error {
-    font-size: 14px;
+    font-size: calc(14px * var(--text-scale, 1));
     color: #ff9a9c;
   }
 </style>

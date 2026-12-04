@@ -84,7 +84,7 @@
 
   p {
     margin: 18px 0 0;
-    font-size: 24px;
+    font-size: calc(24px * var(--text-scale, 1));
     font-weight: 300;
     color: rgba(235, 240, 250, 0.72);
   }
@@ -114,7 +114,7 @@
     height: 56px;
     padding: 0 30px;
     border-radius: 28px;
-    font-size: 22px;
+    font-size: calc(22px * var(--text-scale, 1));
     font-weight: 400;
     background: rgb(var(--fg-rgb) / 0.07);
     border: 1px solid rgb(var(--fg-rgb) / 0.1);
@@ -139,7 +139,7 @@
     display: flex;
     align-items: center;
     gap: 12px;
-    font-size: 22px;
+    font-size: calc(22px * var(--text-scale, 1));
     font-weight: 300;
     color: rgb(var(--fg-rgb) / 0.85);
     cursor: pointer;

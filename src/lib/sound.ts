@@ -114,6 +114,7 @@ let currentTargetUrl: string | null = null;
 let bgmDucked = false;
 let bgmForceSilence = false;
 let fadeTimer: ReturnType<typeof setInterval> | null = null;
+let lightweightAudio = false;
 
 function ensureBgmDecks(): [BgmDeck, BgmDeck] | null {
   if (typeof window === "undefined" || typeof Audio === "undefined") return null;
@@ -121,7 +122,7 @@ function ensureBgmDecks(): [BgmDeck, BgmDeck] | null {
     const make = (): BgmDeck => {
       const el = new Audio();
       el.loop = true;
-      el.preload = "auto";
+      el.preload = lightweightAudio ? "none" : "auto";
       el.volume = 0;
       return { el, url: "", currentVol: 0, targetVol: 0, baseScale: 0.34 };
     };
@@ -249,6 +250,12 @@ export function setBgmTrack(
   }
   nextDeck.baseScale = baseScale;
   refreshDeckTargets();
+}
+
+/** Lightweight mode: music loads only when it starts playing. */
+export function setLightweightAudio(on: boolean): void {
+  lightweightAudio = on;
+  for (const deck of bgmDecks ?? []) if (!deck.url) deck.el.preload = on ? "none" : "auto";
 }
 
 export function setHomeMusicEnabled(enabled: boolean): void {

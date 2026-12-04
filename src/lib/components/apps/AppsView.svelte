@@ -225,7 +225,7 @@
     padding: 10px 22px;
     border-radius: var(--radius-pill);
     background: var(--bg-pill-rest);
-    font-size: 17px;
+    font-size: calc(17px * var(--text-scale, 1));
     font-weight: 400;
     color: var(--text-secondary);
     cursor: pointer;
@@ -243,9 +243,9 @@
   .scroll::-webkit-scrollbar { display: none; }
 
   section + section { margin-top: 30px; }
-  h2 { margin-bottom: 14px; font-size: 20px; font-weight: 400; color: var(--text-secondary); }
-  h2 small { margin-left: 8px; font-size: 15px; color: var(--text-muted); }
-  .note { color: var(--text-muted); font-size: 17px; font-weight: 300; }
+  h2 { margin-bottom: 14px; font-size: calc(20px * var(--text-scale, 1)); font-weight: 400; color: var(--text-secondary); }
+  h2 small { margin-left: 8px; font-size: calc(15px * var(--text-scale, 1)); color: var(--text-muted); }
+  .note { color: var(--text-muted); font-size: calc(17px * var(--text-scale, 1)); font-weight: 300; }
 
   .grid { display: grid; grid-template-columns: repeat(8, 1fr); gap: 18px; }
   .strip { display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px; }
@@ -270,13 +270,13 @@
     place-items: center;
     border-radius: 20px;
     background: linear-gradient(145deg, hsl(var(--hue) 55% 42%), hsl(calc(var(--hue) + 40) 50% 26%));
-    font-size: 26px;
+    font-size: calc(26px * var(--text-scale, 1));
     font-weight: 500;
     color: var(--fg);
   }
   .name {
     max-width: 100%;
-    font-size: 15px;
+    font-size: calc(15px * var(--text-scale, 1));
     font-weight: 300;
     text-align: center;
     line-height: 1.25;
@@ -286,7 +286,7 @@
     -webkit-box-orient: vertical;
     overflow: hidden;
   }
-  .pin { position: absolute; top: 10px; right: 12px; font-size: 10px; color: var(--accent); }
+  .pin { position: absolute; top: 10px; right: 12px; font-size: calc(10px * var(--text-scale, 1)); color: var(--accent); }
 
   .window {
     --focus-radius: var(--radius-md);
@@ -299,8 +299,8 @@
     text-align: left;
     cursor: pointer;
   }
-  .window strong { font-size: 17px; font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .window span { font-size: 14px; font-weight: 300; color: var(--text-muted); }
+  .window strong { font-size: calc(17px * var(--text-scale, 1)); font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .window span { font-size: calc(14px * var(--text-scale, 1)); font-weight: 300; color: var(--text-muted); }
 
   .details {
     display: flex;
@@ -311,6 +311,6 @@
     padding-bottom: 18px;
   }
   .focused-app { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-  .focused-app strong { font-size: 22px; font-weight: 400; }
-  .focused-app span { font-size: 16px; font-weight: 300; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .focused-app strong { font-size: calc(22px * var(--text-scale, 1)); font-weight: 400; }
+  .focused-app span { font-size: calc(16px * var(--text-scale, 1)); font-weight: 300; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 </style>

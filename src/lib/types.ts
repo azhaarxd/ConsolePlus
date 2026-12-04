@@ -31,7 +31,7 @@ export type SystemStatus = {
   muted: boolean;
   wifi: { connected: boolean; ssid?: string; strength?: number };
   battery?: { percent: number; charging: boolean };
-  controller?: { connected: boolean; battery?: number; name: string };
+  controller?: { connected: boolean; battery?: number; name: string; family?: ControllerFamily };
 };
 
 export type NowPlaying = {
@@ -59,7 +59,20 @@ export type Settings = {
   wakeTheme: WakeTheme;
   effects?: "system" | "full" | "reduced" | "off";
   mode?: ConsoleMode;
+  buttonPrompts?: "auto" | ControllerFamily;
+  confirmButton?: "auto" | "south" | "east";
+  /** Percent, 100 to 150. */
+  textScale?: number;
+  highContrast?: boolean;
+  lightweight?: boolean;
 };
+
+export type ControllerFamily = "playstation" | "xbox" | "nintendo" | "generic";
+
+/** A gamepad SDL has no button layout for. */
+export type UnmappedPad = { id: number; name: string; guid: string };
+/** Raw input from an unmapped pad, in SDL mapping syntax (b3, h0.4, +a1, a2). */
+export type RawPadInput = { id: number; input: string };
 
 export type FoundGame = {
   title: string;
@@ -102,6 +115,8 @@ export type ConsolePlusEventMap = {
   "game:started": { id: string };
   "game:exited": { id: string; sessionMinutes: number };
   "input:button": { button: ControllerButton; pressed: boolean };
+  "controller:unmapped": UnmappedPad[];
+  "controller:raw": RawPadInput;
   "system:status": SystemStatus;
   "media:nowPlaying": NowPlaying;
   "drive:gameFound": FoundGame;

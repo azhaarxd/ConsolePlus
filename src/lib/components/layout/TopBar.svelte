@@ -263,7 +263,7 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    font-size: 13px;
+    font-size: calc(13px * var(--text-scale, 1));
     font-weight: 500;
     color: var(--fg);
   }

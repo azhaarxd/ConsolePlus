@@ -132,9 +132,15 @@ pub async fn watch_status(app: AppHandle) {
             _ = active.changed() => (),
             _ = controller.changed() => (),
             _ = state.refresh_status.notified() => (),
-            _ = tokio::time::sleep(Duration::from_secs(5)) => (),
+            _ = tokio::time::sleep(status_interval()) => (),
         }
     }
+}
+
+/// How often status is read without an event asking for it: less often in lightweight mode.
+fn status_interval() -> Duration {
+    let lightweight = crate::lightweight_marker().is_some_and(|marker| marker.exists());
+    Duration::from_secs(if lightweight { 10 } else { 5 })
 }
 
 async fn wifi(buses: &Buses) -> zbus::Result<Wifi> {

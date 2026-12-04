@@ -245,7 +245,7 @@
     padding: 6px 14px;
     margin: 0 -14px;
     border-radius: var(--radius-pill);
-    font-size: 30px;
+    font-size: calc(30px * var(--text-scale, 1));
     font-weight: 300;
     color: rgb(var(--fg-rgb) / 0.54);
     cursor: pointer;
@@ -268,7 +268,7 @@
     border-radius: var(--radius-pill);
     background: var(--bg-pill-rest);
     border: 1px solid var(--border-subtle);
-    font-size: 20px;
+    font-size: calc(20px * var(--text-scale, 1));
     font-weight: 500;
     color: var(--fg);
     cursor: pointer;
@@ -281,7 +281,7 @@
 
   .clock {
     margin-left: 10px;
-    font-size: 22px;
+    font-size: calc(22px * var(--text-scale, 1));
     font-weight: 300;
     font-variant-numeric: tabular-nums;
   }
@@ -334,7 +334,7 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    font-size: 32px;
+    font-size: calc(32px * var(--text-scale, 1));
     font-weight: 600;
   }
 
@@ -346,7 +346,7 @@
     border-radius: 4px;
     background: rgba(8, 10, 15, 0.78);
     border: 1px solid rgb(var(--fg-rgb) / 0.45);
-    font-size: 10px;
+    font-size: calc(10px * var(--text-scale, 1));
     font-weight: 700;
     letter-spacing: 0.06em;
   }
@@ -360,7 +360,7 @@
     border-radius: 50%;
     background: rgba(8, 10, 15, 0.75);
     color: var(--trophy-gold);
-    font-size: 12px;
+    font-size: calc(12px * var(--text-scale, 1));
     display: flex;
     align-items: center;
     justify-content: center;
@@ -368,7 +368,7 @@
 
   .poster-title {
     width: 100%;
-    font-size: 14.5px;
+    font-size: calc(14.5px * var(--text-scale, 1));
     font-weight: 500;
     color: var(--fg);
     white-space: nowrap;
@@ -378,7 +378,7 @@
 
   .poster-sub {
     margin-top: -4px;
-    font-size: 12px;
+    font-size: calc(12px * var(--text-scale, 1));
     font-weight: 300;
     color: var(--text-secondary);
   }

@@ -290,7 +290,7 @@
   }
 
   .store-eyebrow {
-    font-size: 11.5px;
+    font-size: calc(11.5px * var(--text-scale, 1));
     font-weight: 600;
     letter-spacing: 0.16em;
     color: rgb(var(--fg-rgb) / 0.72);
@@ -315,7 +315,7 @@
   }
 
   .game-tagline {
-    font-size: 28px;
+    font-size: calc(28px * var(--text-scale, 1));
     font-weight: 300;
     letter-spacing: 0.004em;
     color: rgb(var(--fg-rgb) / 0.86);
@@ -336,7 +336,7 @@
     border: 1px solid rgb(var(--fg-rgb) / 0.12);
     backdrop-filter: blur(24px);
     color: var(--fg);
-    font-size: 25px;
+    font-size: calc(25px * var(--text-scale, 1));
     font-weight: 600;
     letter-spacing: 0.005em;
     display: inline-flex;
@@ -399,13 +399,13 @@
   }
 
   .tel-label {
-    font-size: 11.5px;
+    font-size: calc(11.5px * var(--text-scale, 1));
     font-weight: 400;
     color: var(--text-secondary);
   }
 
   .tel-val {
-    font-size: 23px;
+    font-size: calc(23px * var(--text-scale, 1));
     font-weight: 300;
     color: var(--fg);
     font-variant-numeric: tabular-nums;
@@ -441,14 +441,14 @@
   }
 
   .earned-fraction strong {
-    font-size: 16px;
+    font-size: calc(16px * var(--text-scale, 1));
     font-weight: 500;
     color: var(--fg);
     font-variant-numeric: tabular-nums;
   }
 
   .earned-fraction span {
-    font-size: 11.5px;
+    font-size: calc(11.5px * var(--text-scale, 1));
     color: var(--text-secondary);
   }
 

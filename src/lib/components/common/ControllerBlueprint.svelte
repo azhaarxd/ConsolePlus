@@ -168,10 +168,8 @@
     }
   }
 
-  @media (prefers-reduced-motion: reduce) {
-    .lightbar {
-      animation: none;
-    }
+  :global(.console-screen:not([data-effects="full"])) .lightbar {
+    animation: none;
   }
 
   :global(html.is-game-suspended) .lightbar {

@@ -2,6 +2,7 @@
   import { deck } from "../../state/deck.svelte";
   import { focusable } from "../../focus.svelte";
   import { playSelect } from "../../sound";
+  import ButtonGlyph from "../common/ButtonGlyph.svelte";
   import { exploreStories, nowLineup, plusLineup, type ExploreStory } from "../../explore";
   type Hub = "ps-plus" | "ps-now";
   const { kind }: { kind: Hub } = $props();
@@ -71,7 +72,7 @@
   {:else}
     <div class="empty"><h2>Deals</h2><p>Live offers are unavailable in this local library.</p></div>
   {/if}
-  <button class="back" aria-label="Back" onclick={() => deck.closeOverlay()}><i>○</i> Back</button>
+  <button class="back" aria-label="Back" onclick={() => deck.closeOverlay()}><ButtonGlyph button="circle" size={20} /> Back</button>
 </div>
 <style>
   .store { position: absolute; inset: 0; z-index: 64; overflow: hidden; background: var(--system-wall); }
@@ -80,18 +81,18 @@
   .shade { background: linear-gradient(180deg,#080a13b8,transparent 31%,#070810e8),linear-gradient(90deg,#08091094,transparent 77%); }
   header { position: relative; display: flex; justify-content: space-between; align-items: center; margin: 52px var(--safe-x) 28px; }
   h1 { font-size: 46px; font-weight: 300; }
-  time { font-size: 32px; font-weight: 300; }
+  time { font-size: calc(32px * var(--text-scale, 1)); font-weight: 300; }
   nav { position: relative; display: flex; gap: 29px; margin: 0 var(--safe-x); }
-  nav button { --focus-radius: 6px; font-size: 28px; font-weight: 300; padding: 5px 12px; color: #c2c4ce; cursor: pointer; }
+  nav button { --focus-radius: 6px; font-size: calc(28px * var(--text-scale, 1)); font-weight: 300; padding: 5px 12px; color: #c2c4ce; cursor: pointer; }
   nav .current { color: var(--fg); font-weight: 500; }
   .store-copy, .empty { position: absolute; left: var(--focal-x); bottom: 360px; }
-  .store-copy p, .empty p { font-size: 26px; font-weight: 300; color: #d1d3dd; }
+  .store-copy p, .empty p { font-size: calc(26px * var(--text-scale, 1)); font-weight: 300; color: #d1d3dd; }
   h2 { margin: 9px 0 20px; font-size: 59px; font-weight: 300; }
   .shelf { position: absolute; bottom: 80px; left: var(--focal-x); display: flex; gap: 16px; transform: translateX(var(--shift)); transition: transform 280ms var(--ease-ps-expo); }
   .store-tile { --focus-radius: 7px; width: 280px; height: 245px; border-radius: 7px; background: linear-gradient(150deg,#394a61,#242630); text-align: left; cursor: pointer; }
   .store-tile img { width: 100%; height: 100%; object-fit: cover; border-radius: inherit; }
-  .store-tile span { position: absolute; inset: 0; padding: 18px; display: flex; align-items: flex-end; background: linear-gradient(transparent 40%,#080911cf); border-radius: inherit; font-size: 24px; }
-  .back { position: absolute; bottom: 25px; right: var(--safe-x); font-size: 21px; cursor: pointer; }
-  .back i { font-style: normal; }
+  .store-tile span { position: absolute; inset: 0; padding: 18px; display: flex; align-items: flex-end; background: linear-gradient(transparent 40%,#080911cf); border-radius: inherit; font-size: calc(24px * var(--text-scale, 1)); }
+  .back { position: absolute; bottom: 25px; right: var(--safe-x); font-size: calc(21px * var(--text-scale, 1)); cursor: pointer; }
+  .back { display: inline-flex; align-items: center; gap: 8px; }
   @keyframes reveal { from { opacity: .35; } }
 </style>

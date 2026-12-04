@@ -3,7 +3,8 @@
      list in place of the page. -->
 <script module lang="ts">
   export type SystemPage =
-    | "about" | "storage" | "power" | "light" | "datetime" | "input" | "defaults" | "notifications" | "modes";
+    | "about" | "storage" | "power" | "light" | "datetime" | "input" | "defaults" | "notifications" | "modes"
+    | "accessibility";
 </script>
 
 <script lang="ts">
@@ -38,6 +39,14 @@
   const NIGHT_KEY = "consoleplus.nightLightKelvin";
   let warmth = $state(Number(localStorage.getItem(NIGHT_KEY)) || 4500);
   const nightOn = $derived((light?.nightLight ?? 6500) < 6500);
+
+  const EFFECT_NAMES = { system: "Automatic", full: "Full", reduced: "Reduced", off: "Off" } as const;
+  function cycleEffects() {
+    if (deck.settings.lightweight) return;
+    const order = ["system", "full", "reduced", "off"] as const;
+    const current = deck.settings.effects ?? "system";
+    void deck.updateSettings({ effects: order[(order.indexOf(current) + 1) % order.length] });
+  }
 
   const POWER_NAMES: Record<string, string> = { "power-saver": "Power Saver", balanced: "Balanced", performance: "Performance" };
   const MODE_ORDER: ConsoleMode[] = ["gaming", "entertainment", "productivity"];
@@ -326,6 +335,25 @@
       <ChoiceRow label={MODES[mode].title} detail={MODES[mode].detail} selected={deck.mode === mode}
         focus={place(`sys-mode-${mode}`, index)} onselect={() => void deck.setMode(mode)} />
     {/each}
+    <h3>For older computers</h3>
+    <Toggle label="Lightweight Mode" checked={Boolean(deck.settings.lightweight)} focus={place("sys-lightweight", 3)}
+      onchange={(lightweight) => {
+        void deck.updateSettings({ lightweight }).then((saved) => {
+          if (saved) message = "Effects and background blur change now. Drawing without GPU compositing starts the next time Console+ starts.";
+        });
+      }} />
+    <p class="note">Turns off effects and the blur behind panels, loads music only when it plays and checks the system less often.</p>
+  {:else if kind === "accessibility"}
+    <Slider label="Text Size" value={deck.settings.textScale ?? 100} min={100} max={150} step={10}
+      focus={place("sys-text-size", 0)}
+      onchange={(textScale) => void deck.updateSettings({ textScale })}
+      onselect={() => void deck.updateSettings({ textScale: (deck.settings.textScale ?? 100) >= 150 ? 100 : (deck.settings.textScale ?? 100) + 10 })} />
+    <Toggle label="High Contrast" checked={Boolean(deck.settings.highContrast)} focus={place("sys-contrast", 1)}
+      onchange={(highContrast) => void deck.updateSettings({ highContrast })} />
+    <ChoiceRow label="Motion and Effects" value={deck.settings.lightweight ? "Off" : EFFECT_NAMES[deck.settings.effects ?? "system"]}
+      detail={deck.settings.lightweight ? "Off while Lightweight Mode is on (Settings > Modes)" : deck.settings.effects === "system" || !deck.settings.effects ? `Following the system: ${deck.effectsMode === "full" ? "full" : "reduced"} motion` : undefined}
+      focus={place("sys-motion", 2)} onselect={cycleEffects} />
+    <p class="note">Button prompts and which face button confirms are in Accessories.</p>
   {/if}
 
   {#if message}<p class="message" role="status">{message}</p>{/if}
@@ -333,9 +361,9 @@
 
 <style>
   .system-page { display: flex; flex-direction: column; gap: 10px; }
-  h3 { margin-top: 14px; font-size: 15px; font-weight: 400; color: var(--text-muted); }
-  .note { font-size: 15px; font-weight: 300; color: var(--text-muted); line-height: 1.45; }
-  .message { font-size: 15px; color: var(--text-secondary); }
+  h3 { margin-top: 14px; font-size: calc(15px * var(--text-scale, 1)); font-weight: 400; color: var(--text-muted); }
+  .note { font-size: calc(15px * var(--text-scale, 1)); font-weight: 300; color: var(--text-muted); line-height: 1.45; }
+  .message { font-size: calc(15px * var(--text-scale, 1)); color: var(--text-secondary); }
 
   .facts {
     display: flex;
@@ -349,7 +377,7 @@
     justify-content: space-between;
     gap: 24px;
     padding: 10px 0;
-    font-size: 16px;
+    font-size: calc(16px * var(--text-scale, 1));
   }
   .facts .fact + .fact { border-top: 1px solid rgb(var(--fg-rgb) / 0.06); }
   .fact span { color: var(--text-secondary); font-weight: 300; }

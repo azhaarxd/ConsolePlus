@@ -221,7 +221,7 @@
     text-align: left;
     padding: 11px 15px;
     border-radius: 8px;
-    font-size: 15px;
+    font-size: calc(15px * var(--text-scale, 1));
     font-weight: 400;
     color: var(--fg);
     display: flex;
@@ -236,7 +236,7 @@
 
   .row-chevron,
   .row-check {
-    font-size: 16px;
+    font-size: calc(16px * var(--text-scale, 1));
     color: rgb(var(--fg-rgb) / 0.7);
   }
 

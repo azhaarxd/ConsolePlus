@@ -95,8 +95,8 @@
   .service-mark { width: 50%; height: 50%; }
   .store-icon, .welcome-icon { width: 50%; height: 50%; }
   .library-icon { width: 58%; height: 58%; }
-  .tile-caption { position: absolute; top: calc(var(--tile-expanded) + 10px); left: calc((var(--tile-expanded) - 260px) / 2); width: 260px; color: #e4e6ee; font-weight: 300; font-size: 24px; line-height: 1.15; text-align: center; white-space: normal; pointer-events: none; opacity: 0; transition: opacity 130ms; }
+  .tile-caption { position: absolute; top: calc(var(--tile-expanded) + 10px); left: calc((var(--tile-expanded) - 260px) / 2); width: 260px; color: #e4e6ee; font-weight: 300; font-size: calc(24px * var(--text-scale, 1)); line-height: 1.15; text-align: center; white-space: normal; pointer-events: none; opacity: 0; transition: opacity 130ms; }
   .tile-caption.shown { opacity: 1; transition-delay: 135ms; }
-  .tile-caption span { margin-left: 10px; font-size: 20px; }
+  .tile-caption span { margin-left: 10px; font-size: calc(20px * var(--text-scale, 1)); }
   @keyframes materialise { from { opacity: 0; transform: scale(.02); } 24% { opacity: .95; } to { opacity: 1; transform: scale(1); } }
 </style>

@@ -9,6 +9,7 @@ import { listen_event } from "./api";
 import type { ControllerButton } from "./types";
 import { unlockAudio } from "./sound";
 import { initPointerGestures } from "./pointer";
+import { prompts } from "./prompts.svelte";
 
 export type ButtonHandler = (button: ControllerButton) => void;
 
@@ -91,8 +92,11 @@ function clearDirectionRepeat(): void {
   }
 }
 
-function dispatchButtonEdge(button: ControllerButton, pressed: boolean): void {
-  controllerState.pressedButtons[button] = pressed;
+function dispatchButtonEdge(physical: ControllerButton, pressed: boolean): void {
+  // Diagnostics show the button where it is on the pad; the console acts on what it means
+  // (the right face button confirms when Settings or a Nintendo pad says so).
+  controllerState.pressedButtons[physical] = pressed;
+  const button = prompts.logical(physical);
   if (pressed) {
     controllerState.lastInput = "controller";
     controllerState.lastButton = button;

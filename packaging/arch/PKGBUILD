@@ -32,8 +32,12 @@ optdepends=(
   'brightnessctl: brightness when logind cannot set it'
   'pciutils: graphics names in Settings > About'
 )
-source=()
-sha256sums=()
+# Community controller layouts (zlib), pinned to a commit.
+_gcdb=7593c5fe37f730b9a0dba7f60e1cb2d22ee6e4de
+source=("gamecontrollerdb-$_gcdb.txt::https://raw.githubusercontent.com/mdqinc/SDL_GameControllerDB/$_gcdb/gamecontrollerdb.txt"
+        "gamecontrollerdb-LICENSE-$_gcdb::https://raw.githubusercontent.com/mdqinc/SDL_GameControllerDB/$_gcdb/LICENSE")
+sha256sums=('5156e1b381397ae7d06644d28967668fa9efa17fa3764a0d78d9761a6006c61d'
+            '97f35b302b361680ec1e891e95d2d52097bb95abff361434916d99dc1305f127')
 
 prepare() {
   # Package the local project checkout containing this PKGBUILD.
@@ -76,6 +80,8 @@ package() {
   for file in Main.qml Atmosphere.qml atmosphere.frag.qsb metadata.desktop theme.conf; do
     install -Dm644 "integration/sddm/consoleplus-startup/$file" "$pkgdir/usr/share/doc/consoleplus/sddm-theme/consoleplus-startup/$file"
   done
+  install -Dm644 "$srcdir/gamecontrollerdb-$_gcdb.txt" "$pkgdir/usr/share/consoleplus/gamecontrollerdb.txt"
+  install -Dm644 "$srcdir/gamecontrollerdb-LICENSE-$_gcdb" "$pkgdir/usr/share/licenses/consoleplus/gamecontrollerdb-LICENSE"
   install -Dm644 README.md "$pkgdir/usr/share/doc/consoleplus/README.md"
   install -Dm644 integration/consoleplus-hyprland.lua "$pkgdir/usr/share/doc/consoleplus/hyprland.lua"
   install -Dm644 integration/consoleplus-hyprland.conf "$pkgdir/usr/share/doc/consoleplus/hyprland.conf"

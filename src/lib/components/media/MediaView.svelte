@@ -189,7 +189,7 @@
     left: 186px;
     top: 116px;
     white-space: nowrap;
-    font-size: 30px;
+    font-size: calc(30px * var(--text-scale, 1));
     font-weight: 300;
     color: rgb(var(--fg-rgb) / 0.96);
     text-shadow: 0 2px 16px rgb(var(--shade-rgb) / 0.95);
@@ -246,7 +246,7 @@
     border: 1px solid rgb(var(--fg-rgb) / 0.12);
     backdrop-filter: blur(24px);
     color: var(--fg);
-    font-size: 18.5px;
+    font-size: calc(18.5px * var(--text-scale, 1));
     font-weight: 600;
     display: inline-flex;
     align-items: center;

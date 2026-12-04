@@ -283,11 +283,11 @@
     display: flex;
     align-items: center;
     gap: 14px;
-    font-size: 30px;
+    font-size: calc(30px * var(--text-scale, 1));
     font-weight: 300;
   }
 
-  .ps-search-input input { flex: 1; min-width: 0; font-size: 30px; font-weight: 300; }
+  .ps-search-input input { flex: 1; min-width: 0; font-size: calc(30px * var(--text-scale, 1)); font-weight: 300; }
   .ps-search-input input::placeholder { color: #babcc5; }
 
   .results-strip {
@@ -318,7 +318,7 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    font-size: 28px;
+    font-size: calc(28px * var(--text-scale, 1));
     font-weight: 600;
   }
 
@@ -330,7 +330,7 @@
 
   .sq-title {
     max-width: 178px;
-    font-size: 20px;
+    font-size: calc(20px * var(--text-scale, 1));
     font-weight: 400;
     color: rgba(248, 250, 252, 0.94);
     white-space: nowrap;
@@ -339,14 +339,14 @@
   }
 
   .sq-sub {
-    font-size: 11.5px;
+    font-size: calc(11.5px * var(--text-scale, 1));
     font-weight: 300;
     color: var(--text-muted);
     margin-top: -4px;
   }
 
   .empty-res {
-    font-size: 17px;
+    font-size: calc(17px * var(--text-scale, 1));
     font-weight: 300;
     color: var(--text-secondary);
     align-self: center;
@@ -375,7 +375,7 @@
     height: 46px;
     border-radius: 8px;
     background: rgb(var(--fg-rgb) / 0.06);
-    font-size: 17px;
+    font-size: calc(17px * var(--text-scale, 1));
     font-weight: 400;
     color: #f8fafc;
     display: flex;
@@ -403,7 +403,7 @@
     align-items: center;
     justify-content: center;
     gap: 8px;
-    font-size: 14px;
+    font-size: calc(14px * var(--text-scale, 1));
     font-weight: 400;
     cursor: pointer;
   }

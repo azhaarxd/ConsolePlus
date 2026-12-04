@@ -224,13 +224,13 @@
   }
 
   h1 {
-    font-size: 32px;
+    font-size: calc(32px * var(--text-scale, 1));
     font-weight: 300;
     letter-spacing: -0.01em;
   }
 
   .header-left p {
-    font-size: 13.5px;
+    font-size: calc(13.5px * var(--text-scale, 1));
     color: var(--text-secondary);
     font-weight: 300;
   }
@@ -248,13 +248,13 @@
     padding: 8px 16px;
     border-radius: var(--radius-pill);
     background: rgb(var(--fg-rgb) / 0.06);
-    font-size: 14px;
+    font-size: calc(14px * var(--text-scale, 1));
     font-weight: 500;
     font-variant-numeric: tabular-nums;
   }
 
   .clock {
-    font-size: 22px;
+    font-size: calc(22px * var(--text-scale, 1));
     font-weight: 300;
     font-variant-numeric: tabular-nums;
   }
@@ -323,7 +323,7 @@
   }
 
   .t-game-meta strong {
-    font-size: 14.5px;
+    font-size: calc(14.5px * var(--text-scale, 1));
     font-weight: 500;
     white-space: nowrap;
     overflow: hidden;
@@ -352,7 +352,7 @@
   }
 
   .t-prog-line span {
-    font-size: 12px;
+    font-size: calc(12px * var(--text-scale, 1));
     color: var(--text-secondary);
     font-variant-numeric: tabular-nums;
   }
@@ -369,19 +369,19 @@
   }
 
   .selected-banner h2 {
-    font-size: 21px;
+    font-size: calc(21px * var(--text-scale, 1));
     font-weight: 400;
   }
 
   .selected-banner span {
-    font-size: 13px;
+    font-size: calc(13px * var(--text-scale, 1));
     color: var(--text-secondary);
   }
 
   .banner-counts {
     display: flex;
     gap: 14px;
-    font-size: 14px;
+    font-size: calc(14px * var(--text-scale, 1));
     font-weight: 500;
     font-variant-numeric: tabular-nums;
   }
@@ -441,19 +441,19 @@
   }
 
   .entry-title-row strong {
-    font-size: 15.5px;
+    font-size: calc(15.5px * var(--text-scale, 1));
     font-weight: 500;
   }
 
   .rank-label {
-    font-size: 10px;
+    font-size: calc(10px * var(--text-scale, 1));
     font-weight: 600;
     letter-spacing: 0.1em;
     color: var(--text-muted);
   }
 
   .entry-copy p {
-    font-size: 13px;
+    font-size: calc(13px * var(--text-scale, 1));
     font-weight: 300;
     color: var(--text-secondary);
   }
@@ -466,7 +466,7 @@
   }
 
   .status-badge {
-    font-size: 12.5px;
+    font-size: calc(12.5px * var(--text-scale, 1));
     color: var(--text-muted);
   }
 
@@ -476,7 +476,7 @@
   }
 
   .entry-status small {
-    font-size: 11.5px;
+    font-size: calc(11.5px * var(--text-scale, 1));
     color: var(--text-muted);
   }
 

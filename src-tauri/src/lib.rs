@@ -525,14 +525,37 @@ async fn get_settings(state: State<'_, AppState>) -> Result<Settings> {
 #[tauri::command]
 async fn save_settings(state: State<'_, AppState>, mut s: Settings) -> Result<()> {
     s.sound_volume = s.sound_volume.min(100);
+    s.text_scale = s.text_scale.clamp(100, 150);
     s.steam_grid_db_key = s
         .steam_grid_db_key
         .map(|key| key.trim().to_owned())
         .filter(|key| !key.is_empty());
+    let lightweight = s.lightweight;
     state
         .store
         .run(move |db| storage::save_settings(db, s))
-        .await
+        .await?;
+    if let Some(marker) = lightweight_marker() {
+        let present = marker.exists();
+        if lightweight && !present {
+            if let Some(parent) = marker.parent() {
+                tokio::fs::create_dir_all(parent).await?;
+            }
+            tokio::fs::write(&marker, b"").await?;
+        } else if !lightweight && present {
+            tokio::fs::remove_file(&marker).await?;
+        }
+    }
+    Ok(())
+}
+
+/// Present while lightweight mode is on; read at startup, before WebKit starts.
+pub fn lightweight_marker() -> Option<PathBuf> {
+    let config = std::env::var_os("XDG_CONFIG_HOME")
+        .map(PathBuf::from)
+        .filter(|path| path.is_absolute())
+        .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".config")))?;
+    Some(config.join("consoleplus/lightweight"))
 }
 
 pub(crate) fn window(app: &AppHandle) -> Result<WebviewWindow> {
@@ -1100,6 +1123,9 @@ pub fn run() {
             osk::close_osk,
             osk::osk_type,
             osk::osk_key,
+            controller::unmapped_controllers,
+            controller::controller_capture,
+            controller::save_controller_mapping,
             polkit::polkit_cancel,
             system_settings::about_system,
             system_settings::storage_usage,
