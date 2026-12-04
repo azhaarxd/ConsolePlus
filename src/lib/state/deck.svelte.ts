@@ -4,6 +4,21 @@
 
 import {
   IS_MOCK,
+  desktop_apps,
+  launch_desktop_app,
+  app_boxes,
+  app_boxes_home,
+  close_app_box,
+  open_app_box_menu,
+  set_app_box_layout,
+  show_app_box,
+  power_profiles,
+  set_power_profile,
+  polkit_respond,
+  polkit_cancel,
+  open_osk,
+  close_osk,
+  type DesktopApp,
   activate_mock_home_events,
   add_game,
   close_game,
@@ -53,6 +68,12 @@ import {
 } from "../sound";
 import { HOME_INTRO_SWEEP_AT_SECONDS } from "../homeIntroTiming";
 import type {
+  AppBox,
+  ConsoleMode,
+  PolkitRequest,
+  PowerProfiles,
+  BoxLayout,
+  BoxesView,
   ControllerButton,
   ControllerLink,
   FoundGame,
@@ -68,7 +89,27 @@ import type {
 } from "../types";
 
 export type ScreenStage = "boot" | "profile" | "main";
-export type MainTab = "games" | "media";
+
+/** A polkit request as the dialog shows it: the latest question and the latest message. */
+export interface PolkitView {
+  request: PolkitRequest;
+  prompt: { text: string; echo: boolean } | null;
+  /** Counts questions, so the field clears for each new one. */
+  promptCount: number;
+  message: { text: string; error: boolean } | null;
+  /** An answer is being checked. */
+  busy: boolean;
+}
+export type MainTab = "games" | "media" | "apps";
+/** Left to right, as the top bar shows them; L1 and R1 step through this order. */
+export const MAIN_TABS: readonly MainTab[] = ["games", "media", "apps"];
+
+/** What each mode changes when it's chosen. */
+export const MODES: Record<ConsoleMode, { title: string; detail: string; tab: MainTab; doNotDisturb: boolean; power: string }> = {
+  gaming: { title: "Gaming", detail: "Games first, performance power, no notifications", tab: "games", doNotDisturb: true, power: "performance" },
+  entertainment: { title: "Entertainment", detail: "Media first, TV and video apps full screen, no notifications", tab: "media", doNotDisturb: true, power: "balanced" },
+  productivity: { title: "Productivity", detail: "Apps first, apps in boxes you can snap, notifications on", tab: "apps", doNotDisturb: false, power: "balanced" },
+};
 export type OverlayKind =
   | "control-center"
   | "search"
@@ -329,6 +370,10 @@ class ConsolePlusStore {
 
   // PS5 choreography states
   sessionLocked = $state(false);
+  /** polkit requests waiting for the user, oldest (the one shown) first. */
+  polkitRequests = $state<PolkitView[]>([]);
+  /** The keyboard for apps is up; its own window takes the controller. */
+  oskOpen = $state(false);
   windowRevealed = $state<boolean>(IS_MOCK);
   profileDissolving = $state<boolean>(false);
   homeIntroPhase = $state<HomeIntroPhase>("ready");
@@ -344,6 +389,18 @@ class ConsolePlusStore {
   focusedMediaId = $state<string>("spotify");
 
   mediaApps = $state<MediaApp[]>([]);
+  desktopApps = $state<DesktopApp[]>([]);
+  desktopAppsLoaded = $state(false);
+  focusedAppId = $state<string>("");
+  appPins = $state<string[]>(loadLocalJson<string[]>("consoleplus.appPins", []));
+  appRecent = $state<string[]>(loadLocalJson<string[]>("consoleplus.appRecent", []));
+  /** Open desktop apps and which of them are on screen (see boxes.rs). */
+  appBoxes = $state<AppBox[]>([]);
+  shownBoxes = $state<string[]>([]);
+  /** The box menu, drawn over the box after PS or a click on its frame. */
+  boxMenuOpen = $state(false);
+  /** Per app: open it full screen or in a box. */
+  appLayouts = $state<Record<string, "boxed" | "full">>(loadLocalJson("consoleplus.appLayouts", {}));
   nowPlaying = $state<NowPlaying>(null);
 
   systemStatus = $state<SystemStatus>({
@@ -402,7 +459,8 @@ class ConsolePlusStore {
 
   // Settings deep-link
   settingsInitialSection = $state<
-    "users" | "system" | "games" | "appearance" | "theme" | "network" | "integrations" | "controller" | "apps" | "displays" | null
+    | "users" | "system" | "games" | "appearance" | "theme" | "network" | "integrations" | "controller" | "apps" | "displays"
+    | "modes" | "bluetooth" | "notifications" | "input" | "defaults" | "power" | "datetime" | "storage" | null
   >(null);
   settingsEditGameId = $state<string | null>(null);
 
@@ -646,6 +704,23 @@ class ConsolePlusStore {
         this.desktopNotifications = this.desktopNotifications.filter((item) => item.id !== id);
       }),
       listen_event("session:locked", (locked) => { this.sessionLocked = locked; }),
+      listen_event("apps:boxes", (view) => this.applyBoxes(view)),
+      listen_event("polkit:request", (request) => {
+        if (this.polkitRequests.some((view) => view.request.cookie === request.cookie)) return;
+        this.polkitRequests = [...this.polkitRequests, { request, prompt: null, promptCount: 0, message: null, busy: false }];
+      }),
+      listen_event("polkit:prompt", ({ cookie, text, echo }) => {
+        this.updatePolkit(cookie, (view) => ({ ...view, prompt: { text, echo }, promptCount: view.promptCount + 1, busy: false }));
+      }),
+      listen_event("polkit:message", ({ cookie, text, error }) => {
+        this.updatePolkit(cookie, (view) => ({ ...view, message: { text, error }, busy: error ? false : view.busy }));
+      }),
+      listen_event("polkit:done", ({ cookie }) => this.finishPolkit(cookie)),
+      listen_event("osk:visible", (visible) => { this.oskOpen = visible; }),
+      listen_event("apps:box-menu", () => this.showBoxMenu()),
+      listen_event("apps:box-closed", ({ name, opened }) => {
+        if (!opened) this.pushToast({ kind: "info", title: `${name} didn't open a window`, subtitle: "It may have opened in an app that was already running." });
+      }),
       listen_event("deck:shown", (visible) => {
         this.windowRevealed = visible;
         if (visible) this.revealControllerNotice();
@@ -657,6 +732,7 @@ class ConsolePlusStore {
       this.desktopNotifications = [...this.desktopNotifications, ...items.filter((item) => !known.has(item.id))].slice(0, 40);
     }).catch(() => {});
     void running_game().then((id) => { if (id) this.attachRecoveredGame(id); }).catch(() => {});
+    void app_boxes().then((view) => this.applyBoxes(view)).catch(() => {});
     const version = linkVersion;
     get_controller_link()
       .then((link) => {
@@ -690,6 +766,8 @@ class ConsolePlusStore {
     if (settings.status === "fulfilled") {
       this.settings = settings.value;
       this.applySettingsSideEffects(settings.value);
+      // Home opens on the mode's tab.
+      if (this.stage !== "main") this.activeTab = MODES[settings.value.mode ?? "gaming"].tab;
     }
     if (consoleSession.status === "fulfilled") {
       this.consoleSession = consoleSession.value;
@@ -918,7 +996,7 @@ class ConsolePlusStore {
 
   setTab(tab: MainTab, fromShoulder = false): void {
     if (this.activeTab === tab) return;
-    const dir: -1 | 1 = tab === "media" ? 1 : -1;
+    const dir: -1 | 1 = MAIN_TABS.indexOf(tab) > MAIN_TABS.indexOf(this.activeTab) ? 1 : -1;
     this.tabSlideDir = dir;
     this.tabAnimTick += 1;
     this.hubScrolled = false;
@@ -932,6 +1010,8 @@ class ConsolePlusStore {
         if (tab === "games") {
           const targetId = `ribbon-tile-${this.focusedRibbonId || "sys-explore"}`;
           focusManager.focusZone("home-tiles", targetId, false);
+        } else if (tab === "apps") {
+          focusManager.focusZone("apps", this.focusedAppId ? `app-tile-${this.focusedAppId}` : "top-tab-apps", false);
         } else {
           const targetId = this.focusedMediaApp
             ? `media-tile-${this.focusedMediaApp.id}`
@@ -939,6 +1019,186 @@ class ConsolePlusStore {
           focusManager.focusZone("media-tiles", targetId, false);
         }
       });
+    }
+  }
+
+  async loadDesktopApps(): Promise<void> {
+    try {
+      this.desktopApps = await desktop_apps();
+    } catch (error) {
+      this.pushToast({ kind: "info", title: "Apps couldn't load", subtitle: String(error) });
+    } finally {
+      this.desktopAppsLoaded = true;
+    }
+  }
+
+  toggleAppPin(id: string): void {
+    const pinned = this.appPins.includes(id);
+    this.appPins = pinned ? this.appPins.filter((pin) => pin !== id) : [id, ...this.appPins];
+    saveLocalJson("consoleplus.appPins", this.appPins);
+    const app = this.desktopApps.find((entry) => entry.id === id);
+    this.pushToast({ kind: "info", title: pinned ? "Unpinned from Apps" : "Pinned to Apps", subtitle: app?.name ?? id }, undefined, false);
+  }
+
+  async openDesktopApp(app: DesktopApp): Promise<void> {
+    this.appRecent = [app.id, ...this.appRecent.filter((id) => id !== app.id)].slice(0, 8);
+    saveLocalJson("consoleplus.appRecent", this.appRecent);
+    // Already open: show its box rather than starting a second copy.
+    const open = this.appBoxes.find((box) => box.appId === app.id);
+    if (open) {
+      void this.runBoxAction(() => show_app_box(open.unit));
+      return;
+    }
+    const fullByDefault = app.group === "games" || (this.mode === "entertainment" && app.group === "media");
+    const layout = this.appLayouts[app.id] ?? (fullByDefault ? "full" : "boxed");
+    try {
+      await launch_desktop_app(app.id, layout);
+    } catch (error) {
+      this.pushToast({ kind: "info", title: `${app.name} couldn't open`, subtitle: String(error) });
+    }
+  }
+
+  get mode(): ConsoleMode {
+    return this.settings.mode ?? "gaming";
+  }
+
+  powerProfiles = $state<PowerProfiles | null>(null);
+
+  async refreshPowerProfiles(): Promise<void> {
+    this.powerProfiles = await power_profiles().catch(() => null);
+  }
+
+  /** Switches mode: Home's tab, Do Not Disturb and the power profile follow it. */
+  async setMode(mode: ConsoleMode): Promise<void> {
+    if (mode === this.mode) return;
+    const spec = MODES[mode];
+    if (!(await this.updateSettings({ mode }))) return;
+    this.activeTab = spec.tab;
+    if (this.doNotDisturb !== spec.doNotDisturb) {
+      this.doNotDisturb = spec.doNotDisturb;
+      saveLocalJson("consoleplus.doNotDisturb", spec.doNotDisturb);
+    }
+    if (this.powerProfiles?.available.includes(spec.power) && this.powerProfiles.active !== spec.power) {
+      try {
+        await set_power_profile(spec.power);
+      } catch (error) {
+        this.reportCommandError("Couldn't change the power profile", error);
+      }
+      await this.refreshPowerProfiles();
+    }
+    this.pushToast({ kind: "info", title: `${spec.title} mode`, subtitle: spec.detail }, undefined, false);
+  }
+
+  private applyBoxes(view: BoxesView): void {
+    this.appBoxes = view.boxes;
+    this.shownBoxes = view.shown;
+    if (view.shown.length === 0) this.hideBoxMenu();
+    else if (this.overlay !== null) this.closeAllOverlays();
+  }
+
+  /** Called when the backend raised the shell over the box, or the shell was clicked. */
+  showBoxMenu(): void {
+    if (this.shownBoxes.length === 0 || this.boxMenuOpen) return;
+    this.boxMenuOpen = true;
+    playControlCenter(true);
+    focusManager.pushScope("box", "box-menu-return");
+  }
+
+  private hideBoxMenu(): void {
+    if (!this.boxMenuOpen) return;
+    this.boxMenuOpen = false;
+    focusManager.popScope("box");
+  }
+
+  openBoxMenu(): void {
+    if (this.shownBoxes.length === 0) return;
+    void open_app_box_menu().catch((error) => this.reportCommandError("Couldn't open the app menu", error));
+  }
+
+  /** Back to the app: the box comes forward again and gets the keyboard. */
+  /** Offers Square or Triangle to an on-screen keyboard; true when one took it. */
+  private keyboardShortcut(button: ControllerButton): boolean {
+    const event = new CustomEvent<ControllerButton>("consoleplus:keyboard-shortcut", { detail: button, cancelable: true });
+    window.dispatchEvent(event);
+    return event.defaultPrevented;
+  }
+
+  private updatePolkit(cookie: string, change: (view: PolkitView) => PolkitView): void {
+    this.polkitRequests = this.polkitRequests.map((view) => (view.request.cookie === cookie ? change(view) : view));
+  }
+
+  respondPolkit(cookie: string, answer: string): void {
+    this.updatePolkit(cookie, (view) => ({ ...view, busy: true, message: null }));
+    polkit_respond(cookie, answer).catch((error: unknown) => {
+      const text = error instanceof Error ? error.message : String(error);
+      this.updatePolkit(cookie, (view) => ({ ...view, busy: false, message: { text, error: true } }));
+    });
+  }
+
+  cancelPolkit(cookie = this.polkitRequests[0]?.request.cookie): void {
+    if (!cookie) return;
+    playBack();
+    void polkit_cancel(cookie);
+    // polkit:done follows; drop it now so the dialog doesn't linger if that's lost.
+    this.finishPolkit(cookie);
+  }
+
+  private finishPolkit(cookie: string): void {
+    const before = this.polkitRequests.length;
+    this.polkitRequests = this.polkitRequests.filter((view) => view.request.cookie !== cookie);
+    // The prompt lifted the console above a boxed app; give the screen back to it.
+    if (before > 0 && this.polkitRequests.length === 0 && this.shownBoxes.length > 0 && !this.boxMenuOpen) {
+      const unit = this.shownBoxes[0];
+      void this.runBoxAction(() => show_app_box(unit));
+    }
+  }
+
+  /** Box menu → Keyboard: back to the app, with the keyboard over it. */
+  openAppKeyboard(unit = this.shownBoxes[0]): void {
+    if (!unit) return;
+    playSelect();
+    this.hideBoxMenu();
+    void this.runBoxAction(async () => {
+      await show_app_box(unit);
+      await open_osk();
+    });
+  }
+
+  returnToBox(unit = this.shownBoxes[0]): void {
+    if (!unit) return;
+    playBack();
+    this.hideBoxMenu();
+    void this.runBoxAction(() => show_app_box(unit));
+  }
+
+  setBoxLayout(unit: string, layout: BoxLayout): void {
+    const box = this.appBoxes.find((entry) => entry.unit === unit);
+    if (box && (layout === "boxed" || layout === "full")) {
+      this.appLayouts = { ...this.appLayouts, [box.appId]: layout };
+      saveLocalJson("consoleplus.appLayouts", this.appLayouts);
+    }
+    playSelect();
+    this.hideBoxMenu();
+    void this.runBoxAction(() => set_app_box_layout(unit, layout));
+  }
+
+  boxesHome(): void {
+    playSelect();
+    this.hideBoxMenu();
+    void this.runBoxAction(() => app_boxes_home());
+  }
+
+  closeBox(unit: string): void {
+    playSelect();
+    this.hideBoxMenu();
+    void this.runBoxAction(() => close_app_box(unit));
+  }
+
+  private async runBoxAction(action: () => Promise<void>): Promise<void> {
+    try {
+      await action();
+    } catch (error) {
+      this.reportCommandError("Couldn't change the app", error);
     }
   }
 
@@ -1422,6 +1682,22 @@ class ConsolePlusStore {
 
   handleControllerButton(button: ControllerButton): void {
     if (this.sessionLocked) return;
+    // A password prompt is modal: it takes every button until it's answered or cancelled.
+    if (this.polkitRequests.length > 0) {
+      if (button === "circle") this.cancelPolkit();
+      else if (button === "square" || button === "triangle" || button === "l2") this.keyboardShortcut(button);
+      else if (button === "up" || button === "down" || button === "left" || button === "right") {
+        focusManager.move(button);
+      } else if (button === "cross") focusManager.selectCurrent();
+      return;
+    }
+    // The keyboard window handles the controller while it's up; Circle or PS put it away.
+    if (this.oskOpen) {
+      if (button === "circle" || button === "ps") void close_osk();
+      return;
+    }
+    // Delete and Space on an on-screen keyboard, when one is showing.
+    if ((button === "square" || button === "triangle" || button === "l2") && this.keyboardShortcut(button)) return;
     if (this.drivePrompt) {
       if (button === "circle" || button === "ps") this.cancelDrivePrompt();
       return;
@@ -1458,6 +1734,20 @@ class ConsolePlusStore {
       return;
     }
     if (this.stage === "main" && !this.suspendedForGame && (this.homeIntroPhase === "pre" || this.homeIntroPhase === "sweep")) return;
+
+    if (this.stage === "main" && this.shownBoxes.length > 0) {
+      if (button === "ps") {
+        if (this.boxMenuOpen) this.returnToBox();
+        else this.openBoxMenu();
+        return;
+      }
+      if (button === "circle" && this.boxMenuOpen) {
+        this.returnToBox();
+        return;
+      }
+      // Without the menu the box has the screen; only the menu takes input.
+      if (!this.boxMenuOpen) return;
+    }
 
     if (this.suspendedForGame) {
       if (button === "ps") {
@@ -1567,12 +1857,15 @@ class ConsolePlusStore {
     }
 
     if (this.stage === "main" && this.overlay === null) {
-      if (button === "l1") {
-        this.setTab("games", true);
+      if (button === "l1" || button === "r1") {
+        const index = MAIN_TABS.indexOf(this.activeTab) + (button === "r1" ? 1 : -1);
+        const tab = MAIN_TABS[Math.min(MAIN_TABS.length - 1, Math.max(0, index))];
+        if (tab !== this.activeTab) this.setTab(tab, true);
         return;
       }
-      if (button === "r1") {
-        this.setTab("media", true);
+      if (button === "options" && this.activeTab === "apps" && this.focusedAppId) {
+        playSelect();
+        this.toggleAppPin(this.focusedAppId);
         return;
       }
       if (

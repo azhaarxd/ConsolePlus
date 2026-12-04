@@ -11,6 +11,10 @@ import type {
   MediaControlAction,
   NewGameInput,
   NowPlaying,
+  BoxLayout,
+  BoxesView,
+  FrameRect,
+  PowerProfiles,
   ConsolePlusEventMap,
   PowerAction,
   Settings,
@@ -607,8 +611,13 @@ export async function connect_network(connection: NetworkConnection): Promise<Ne
   return network_state(false);
 }
 
-export interface BluetoothDevice { path: string; name: string; paired: boolean; connected: boolean; wakeAllowed?: boolean }
-const mockBluetooth: BluetoothDevice[] = [{ path: "/preview/controller", name: "Wireless Controller", paired: false, connected: false }];
+export type BluetoothKind = "controller" | "audio" | "keyboard" | "mouse" | "phone" | "computer" | "other";
+export interface BluetoothDevice { path: string; name: string; kind: BluetoothKind; paired: boolean; connected: boolean; wakeAllowed?: boolean }
+const mockBluetooth: BluetoothDevice[] = [
+  { path: "/preview/controller", name: "Wireless Controller", kind: "controller", paired: false, connected: false },
+  { path: "/preview/headphones", name: "WH-1000XM4", kind: "audio", paired: true, connected: true },
+  { path: "/preview/keyboard", name: "MX Keys", kind: "keyboard", paired: true, connected: false },
+];
 let mockPair: ((allow: boolean) => void) | undefined;
 export const bluetooth_state = (scan: boolean): Promise<BluetoothDevice[]> =>
   IS_MOCK ? Promise.resolve(structuredClone(mockBluetooth)) : invoke("bluetooth_state", { scan });
@@ -622,7 +631,18 @@ export async function connect_bluetooth(path: string): Promise<BluetoothDevice[]
     });
     if (!accepted) throw new Error("Pairing declined.");
   }
-  Object.assign(mockBluetooth[0], { paired: true, connected: true, wakeAllowed: true });
+  Object.assign(mockBluetooth.find((device) => device.path === path) ?? mockBluetooth[0], { paired: true, connected: true, wakeAllowed: true });
+  return bluetooth_state(false);
+}
+export async function disconnect_bluetooth(path: string): Promise<BluetoothDevice[]> {
+  if (!IS_MOCK) return invoke("disconnect_bluetooth", { path });
+  Object.assign(mockBluetooth.find((device) => device.path === path) ?? {}, { connected: false });
+  return bluetooth_state(false);
+}
+export async function forget_bluetooth(path: string): Promise<BluetoothDevice[]> {
+  if (!IS_MOCK) return invoke("forget_bluetooth", { path });
+  const index = mockBluetooth.findIndex((device) => device.path === path);
+  if (index >= 0) mockBluetooth.splice(index, 1);
   return bluetooth_state(false);
 }
 
@@ -632,7 +652,27 @@ export async function confirm_bluetooth(allow: boolean): Promise<void> {
   mockPair = undefined;
 }
 
-export interface DesktopApp { id: string; name: string }
+export type AppGroup = "internet" | "media" | "games" | "creative" | "productivity" | "utilities";
+export interface DesktopApp {
+  id: string; name: string; description: string | null; keywords: string[];
+  group: AppGroup; icon: string | null; wmClass: string | null;
+}
+const mockApp = (id: string, name: string, group: AppGroup, icon: string | null, description: string | null = null): DesktopApp =>
+  ({ id, name, group, icon, description, keywords: [], wmClass: null });
+const MOCK_DESKTOP_APPS: DesktopApp[] = [
+  mockApp("org.mozilla.firefox.desktop", "Firefox", "internet", null, "Browse the web"),
+  mockApp("discord.desktop", "Discord", "internet", null, "Voice and text chat"),
+  mockApp("org.videolan.VLC.desktop", "VLC media player", "media", "/mock-art/media-jellyfin.svg", "Play videos and music"),
+  mockApp("spotify.desktop", "Spotify", "media", "/mock-art/media-spotify.svg", "Music for everyone"),
+  mockApp("net.lutris.Lutris.desktop", "Lutris", "games", null, "Video game preservation platform"),
+  mockApp("org.DolphinEmu.dolphin-emu.desktop", "Dolphin Emulator", "games", null, "GameCube and Wii emulator"),
+  mockApp("org.kde.krita.desktop", "Krita", "creative", null, "Digital painting"),
+  mockApp("libreoffice-writer.desktop", "LibreOffice Writer", "productivity", null, "Create and edit documents"),
+  mockApp("code.desktop", "Visual Studio Code", "productivity", null, "Code editing"),
+  mockApp("thunar.desktop", "Files", "utilities", null, "Browse the file system"),
+  mockApp("org.gnome.Calculator.desktop", "Calculator", "utilities", null, "Perform calculations"),
+  mockApp("pavucontrol.desktop", "Volume Control", "utilities", null, "Adjust volume levels"),
+];
 export interface DesktopWindow { address: string; title: string; class: string; xwayland: boolean }
 export interface Display {
   name: string; description: string; width: number; height: number; refreshRate: number;
@@ -640,11 +680,95 @@ export interface Display {
 }
 export interface DisplayChange { name: string; mode: string; x: number; y: number; scale: number }
 export const desktop_apps = (): Promise<DesktopApp[]> => IS_MOCK
-  ? Promise.resolve([{ id: "preview.desktop", name: "Files" }]) : invoke("desktop_apps");
+  ? Promise.resolve(structuredClone(MOCK_DESKTOP_APPS)) : invoke("desktop_apps");
 export const desktop_windows = (): Promise<DesktopWindow[]> => IS_MOCK
   ? Promise.resolve([{ address: "0x1", title: "Home folder", class: "Files", xwayland: false }]) : invoke("desktop_windows");
-export const launch_desktop_app = (id: string): Promise<void> => IS_MOCK
-  ? Promise.resolve() : invoke("launch_desktop_app", { id });
+export const launch_desktop_app = (id: string, layout?: BoxLayout): Promise<void> => IS_MOCK
+  ? mockOpenBox(id, layout ?? "boxed") : invoke("launch_desktop_app", { id, layout });
+
+// App boxes. The mock keeps the same rules as boxes.rs, so the frame can be tried in a browser.
+let mockBoxes: BoxesView = { boxes: [], shown: [] };
+let mockBoxSeq = 0;
+function mockBoxGroup(unit: string): string[] {
+  const entry = mockBoxes.boxes.find((box) => box.unit === unit);
+  const side = entry?.layout === "left" ? "right" : entry?.layout === "right" ? "left" : null;
+  const partner = side ? [...mockBoxes.boxes].reverse().find((box) => box.unit !== unit && box.layout === side) : undefined;
+  return partner ? [unit, partner.unit] : [unit];
+}
+function mockShowBox(unit: string): Promise<void> {
+  const entry = mockBoxes.boxes.find((box) => box.unit === unit);
+  if (!entry) return Promise.reject(new Error("This app has closed."));
+  if (entry.layout === "desktop") entry.layout = "boxed";
+  mockBoxes = { boxes: [...mockBoxes.boxes], shown: mockBoxGroup(unit) };
+  emitMock("apps:boxes", structuredClone(mockBoxes));
+  return Promise.resolve();
+}
+function mockOpenBox(id: string, layout: BoxLayout): Promise<void> {
+  const app = MOCK_DESKTOP_APPS.find((entry) => entry.id === id);
+  if (!app) return Promise.reject(new Error("This desktop app is unavailable."));
+  const lone = mockBoxes.shown.length === 1 ? mockBoxes.boxes.find((box) => box.unit === mockBoxes.shown[0]) : undefined;
+  const side = lone?.layout === "left" ? "right" : lone?.layout === "right" ? "left" : null;
+  const unit = `consoleplus-app-mock-${++mockBoxSeq}.service`;
+  mockBoxes.boxes.push({ unit, appId: id, name: app.name, icon: app.icon, address: null, layout: side ?? layout });
+  setTimeout(() => {
+    const entry = mockBoxes.boxes.find((box) => box.unit === unit);
+    if (!entry) return;
+    entry.address = `0x${mockBoxSeq}f00`;
+    emitMock("apps:boxes", structuredClone(mockBoxes));
+  }, 900);
+  return mockShowBox(unit);
+}
+let mockPowerProfile = "balanced";
+export const power_profiles = (): Promise<PowerProfiles | null> => IS_MOCK
+  ? Promise.resolve({ active: mockPowerProfile, available: ["power-saver", "balanced", "performance"] })
+  : invoke("power_profiles");
+export async function set_power_profile(profile: string): Promise<void> {
+  if (!IS_MOCK) return invoke("set_power_profile", { profile });
+  mockPowerProfile = profile;
+}
+
+export const app_boxes = (): Promise<BoxesView> => IS_MOCK
+  ? Promise.resolve(structuredClone(mockBoxes)) : invoke("app_boxes");
+export const set_app_box_frame = (layout: BoxLayout, frame: FrameRect): Promise<void> => IS_MOCK
+  ? Promise.resolve() : invoke("set_app_box_frame", { layout, frame });
+export async function set_app_box_layout(unit: string, layout: BoxLayout): Promise<void> {
+  if (!IS_MOCK) return invoke("set_app_box_layout", { unit, layout });
+  const partner = mockBoxGroup(unit)[1];
+  if (partner && layout !== "left" && layout !== "right") {
+    mockBoxes.boxes.find((box) => box.unit === partner)!.layout = "boxed";
+  }
+  const entry = mockBoxes.boxes.find((box) => box.unit === unit);
+  if (!entry) throw new Error("This app has closed.");
+  entry.layout = layout;
+  if (layout === "desktop") {
+    mockBoxes = { boxes: mockBoxes.boxes.map((box) => ({ ...box, layout: "desktop" })), shown: [] };
+    emitMock("apps:boxes", structuredClone(mockBoxes));
+    return;
+  }
+  return mockShowBox(unit);
+}
+export const show_app_box = (unit: string): Promise<void> => IS_MOCK
+  ? mockShowBox(unit) : invoke("show_app_box", { unit });
+export async function app_boxes_home(): Promise<void> {
+  if (!IS_MOCK) return invoke("app_boxes_home");
+  mockBoxes = { ...mockBoxes, shown: [] };
+  emitMock("apps:boxes", structuredClone(mockBoxes));
+}
+export async function open_app_box_menu(): Promise<void> {
+  if (!IS_MOCK) return invoke("open_app_box_menu");
+  if (mockBoxes.shown[0]) emitMock("apps:box-menu", mockBoxes.shown[0]);
+}
+export async function close_app_box(unit: string): Promise<void> {
+  if (!IS_MOCK) return invoke("close_app_box", { unit });
+  const entry = mockBoxes.boxes.find((box) => box.unit === unit);
+  if (!entry) return;
+  const wasShown = mockBoxes.shown.includes(unit);
+  const shown = mockBoxes.shown.filter((other) => other !== unit);
+  mockBoxes = { boxes: mockBoxes.boxes.filter((box) => box.unit !== unit), shown };
+  if (wasShown && shown[0]) mockBoxes.boxes.find((box) => box.unit === shown[0])!.layout = "boxed";
+  emitMock("apps:boxes", structuredClone(mockBoxes));
+  emitMock("apps:box-closed", { name: entry.name, opened: true });
+}
 export const switch_desktop_window = (address: string): Promise<void> => IS_MOCK
   ? Promise.resolve() : invoke("switch_desktop_window", { address });
 
@@ -681,3 +805,148 @@ export const desktop_notifications = (): Promise<DesktopNotification[]> => IS_MO
   : invoke("desktop_notifications");
 
 export const running_game = (): Promise<TrackedGame | null> => IS_MOCK ? Promise.resolve(null) : invoke("running_game");
+
+// ---------------------------------------------------------------------------
+// System settings pages (system_settings.rs)
+// ---------------------------------------------------------------------------
+
+export interface AboutSystem {
+  os: string; kernel: string; hostname: string; cpu: string; cores: number; memoryBytes: number;
+  gpus: string[]; compositor: string | null; version: string; uptimeSeconds: number;
+}
+export interface StorageVolume { mount: string; size: number; used: number; available: number }
+export interface StorageUsage { volumes: StorageVolume[]; consoleplusBytes: number }
+export interface Battery { percent: number; state: "charging" | "discharging" | "full" | "other"; secondsLeft: number | null }
+export interface LightState { brightness: { device: string; percent: number } | null; nightLight: number | null }
+export interface DateTimeState { timezone: string; ntp: boolean; canNtp: boolean }
+export interface DefaultAppRole { id: string; title: string; current: string | null; options: { id: string; name: string }[] }
+export interface InputSettings {
+  kbLayout: string; kbVariant: string; repeatRate: number; repeatDelay: number; sensitivity: number;
+  naturalScroll: boolean; touchpadNaturalScroll: boolean; tapToClick: boolean; disableWhileTyping: boolean;
+}
+export interface InputState { settings: InputSettings; layouts: { id: string; name: string }[]; live: boolean }
+
+const GiB = 1024 ** 3;
+let mockLight: LightState = { brightness: { device: "intel_backlight", percent: 70 }, nightLight: 6500 };
+let mockDateTime: DateTimeState = { timezone: "Asia/Kolkata", ntp: true, canNtp: true };
+const mockDefaults: DefaultAppRole[] = [
+  { id: "browser", title: "Web Browser", current: "firefox.desktop", options: [{ id: "firefox.desktop", name: "Firefox" }, { id: "chromium.desktop", name: "Chromium" }] },
+  { id: "files", title: "Files", current: "thunar.desktop", options: [{ id: "thunar.desktop", name: "Thunar File Manager" }] },
+  { id: "video", title: "Videos", current: "vlc.desktop", options: [{ id: "vlc.desktop", name: "VLC media player" }, { id: "mpv.desktop", name: "mpv" }] },
+];
+let mockInput: InputSettings = {
+  kbLayout: "us", kbVariant: "", repeatRate: 25, repeatDelay: 600, sensitivity: 0,
+  naturalScroll: false, touchpadNaturalScroll: true, tapToClick: true, disableWhileTyping: true,
+};
+
+export const about_system = (): Promise<AboutSystem> => IS_MOCK
+  ? Promise.resolve({
+    os: "Arch Linux", kernel: "7.3.6-arch1-1", hostname: "archlinux", cpu: "13th Gen Intel(R) Core(TM) i7-13620H", cores: 16,
+    memoryBytes: 16 * GiB, gpus: ["Intel UHD Graphics", "NVIDIA GeForce RTX 4050 Max-Q / Mobile"], compositor: "Hyprland 0.57.0",
+    version: "0.1.0", uptimeSeconds: 3 * 3600 + 12 * 60,
+  })
+  : invoke("about_system");
+export const storage_usage = (): Promise<StorageUsage> => IS_MOCK
+  ? Promise.resolve({ volumes: [{ mount: "/", size: 476 * GiB, used: 301 * GiB, available: 175 * GiB }], consoleplusBytes: 412 * 1024 ** 2 })
+  : invoke("storage_usage");
+export const battery_state = (): Promise<Battery | null> => IS_MOCK
+  ? Promise.resolve({ percent: 78, state: "discharging", secondsLeft: 2 * 3600 + 40 * 60 }) : invoke("battery_state");
+export const light_state = (): Promise<LightState> => IS_MOCK ? Promise.resolve(structuredClone(mockLight)) : invoke("light_state");
+export async function set_brightness(percent: number): Promise<void> {
+  if (!IS_MOCK) return invoke("set_brightness", { percent });
+  if (mockLight.brightness) mockLight.brightness.percent = percent;
+}
+export async function set_night_light(kelvin: number | null): Promise<void> {
+  if (!IS_MOCK) return invoke("set_night_light", { kelvin });
+  mockLight = { ...mockLight, nightLight: kelvin ?? 6500 };
+}
+export const date_time = (): Promise<DateTimeState> => IS_MOCK ? Promise.resolve({ ...mockDateTime }) : invoke("date_time");
+export const timezones = (): Promise<string[]> => IS_MOCK
+  ? Promise.resolve(["America/New_York", "Asia/Dubai", "Asia/Kolkata", "Europe/London", "UTC"]) : invoke("timezones");
+export async function set_timezone(timezone: string): Promise<void> {
+  if (!IS_MOCK) return invoke("set_timezone", { timezone });
+  await mockAuthorize("org.freedesktop.timedate1.set-timezone", "Authentication is required to set the system timezone.");
+  mockDateTime = { ...mockDateTime, timezone };
+}
+export async function set_ntp(enabled: boolean): Promise<void> {
+  if (!IS_MOCK) return invoke("set_ntp", { enabled });
+  await mockAuthorize("org.freedesktop.timedate1.set-ntp", "Authentication is required to control whether network time synchronization shall be enabled.");
+  mockDateTime = { ...mockDateTime, ntp: enabled };
+}
+
+// ---------------------------------------------------------------------------
+// polkit password prompts (polkit.rs). The preview's password is "console".
+// ---------------------------------------------------------------------------
+
+const mockPolkit = new Map<string, (success: boolean) => void>();
+let mockPolkitCount = 0;
+
+/** The preview's stand-in for polkitd: asks through the same events, settles on the answer. */
+function mockAuthorize(actionId: string, message: string): Promise<void> {
+  const cookie = `preview-${++mockPolkitCount}`;
+  return new Promise((resolve, reject) => {
+    mockPolkit.set(cookie, (success) => {
+      mockPolkit.delete(cookie);
+      emitMock("polkit:done", { cookie, success });
+      if (success) resolve();
+      else reject(new Error("Not authorized."));
+    });
+    emitMock("polkit:request", { cookie, actionId, message, iconName: "", user: "player", userName: "Player One" });
+    setTimeout(() => emitMock("polkit:prompt", { cookie, text: "Password:", echo: false }), 300);
+  });
+}
+
+export async function polkit_respond(cookie: string, response: string): Promise<void> {
+  if (!IS_MOCK) return invoke("polkit_respond", { cookie, response });
+  const settle = mockPolkit.get(cookie);
+  if (!settle) throw new Error("That request has already ended.");
+  setTimeout(() => {
+    if (response === "console") settle(true);
+    else {
+      emitMock("polkit:message", { cookie, text: "That didn't work. Try again.", error: true });
+      emitMock("polkit:prompt", { cookie, text: "Password:", echo: false });
+    }
+  }, 500);
+}
+
+export async function polkit_cancel(cookie: string): Promise<void> {
+  if (!IS_MOCK) return invoke("polkit_cancel", { cookie });
+  mockPolkit.get(cookie)?.(false);
+}
+export const default_apps = (): Promise<DefaultAppRole[]> => IS_MOCK ? Promise.resolve(structuredClone(mockDefaults)) : invoke("default_apps");
+export async function set_default_app(role: string, app: string): Promise<void> {
+  if (!IS_MOCK) return invoke("set_default_app", { role, app });
+  const entry = mockDefaults.find((item) => item.id === role);
+  if (entry) entry.current = app;
+}
+export const input_settings = (): Promise<InputState> => IS_MOCK
+  ? Promise.resolve({ settings: { ...mockInput }, layouts: [{ id: "us", name: "English (US)" }, { id: "gb", name: "English (UK)" }, { id: "de", name: "German" }], live: false })
+  : invoke("input_settings");
+export async function save_input_settings(settings: InputSettings): Promise<void> {
+  if (!IS_MOCK) return invoke("save_input_settings", { settings });
+  mockInput = { ...settings };
+}
+
+// ---------------------------------------------------------------------------
+// The keyboard for apps in boxes (osk.rs). The preview has no second window, so it only
+// reports what would be typed.
+// ---------------------------------------------------------------------------
+
+export type OskKey = "backspace" | "enter" | "tab" | "left" | "right" | "up" | "down" | "escape";
+
+export async function open_osk(): Promise<void> {
+  if (!IS_MOCK) return invoke("open_osk");
+  emitMock("osk:visible", true);
+}
+export async function close_osk(): Promise<void> {
+  if (!IS_MOCK) return invoke("close_osk");
+  emitMock("osk:visible", false);
+}
+export async function osk_type(text: string): Promise<void> {
+  if (!IS_MOCK) return invoke("osk_type", { text });
+  console.info("[preview] would type", JSON.stringify(text));
+}
+export async function osk_key(key: OskKey): Promise<void> {
+  if (!IS_MOCK) return invoke("osk_key", { key });
+  console.info("[preview] would press", key);
+}

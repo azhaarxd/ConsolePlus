@@ -24,6 +24,9 @@
   import HeroBackdrop from "./lib/components/layout/HeroBackdrop.svelte";
   import TopBar from "./lib/components/layout/TopBar.svelte";
   import MediaView from "./lib/components/media/MediaView.svelte";
+  import AppsView from "./lib/components/apps/AppsView.svelte";
+  import AppBoxes from "./lib/components/apps/AppBoxes.svelte";
+  import PolkitDialog from "./lib/components/overlays/PolkitDialog.svelte";
   import ControlCenter from "./lib/components/overlays/ControlCenter.svelte";
   import GameLibraryModal from "./lib/components/overlays/GameLibraryModal.svelte";
   import PSStoreModal from "./lib/components/overlays/PSStoreModal.svelte";
@@ -206,7 +209,7 @@
       {/if}
 
       <div class="foreground-stage" class:behind-controls={deck.overlay === "control-center"} class:is-dimmed={deck.overlay !== null && deck.overlay !== "control-center"}
-        inert={deck.overlay !== null || deck.homeIntroPhase === "pre" || deck.homeIntroPhase === "sweep"}>
+        inert={deck.overlay !== null || deck.shownBoxes.length > 0 || deck.homeIntroPhase === "pre" || deck.homeIntroPhase === "sweep"}>
         <TopBar />
 
         {#key deck.activeTab}
@@ -226,6 +229,8 @@
                 </div>
                 <ActivityCards />
               </main>
+            {:else if deck.activeTab === "apps"}
+              <AppsView />
             {:else}
               <MediaView />
             {/if}
@@ -259,6 +264,10 @@
         </div>
       {/each}
 
+      {#if deck.shownBoxes.length > 0}
+        <AppBoxes />
+      {/if}
+
       <ToastStack />
 
       {#if deck.launchingGameId}
@@ -284,6 +293,11 @@
       aria-hidden="true"
     ></div>
   {/if}
+
+<!-- Password prompts can come at any stage, so they sit above everything. -->
+{#if deck.polkitRequests.length > 0}
+  <PolkitDialog />
+{/if}
 
 {#if !deck.suspendedForGame && !deck.launchingGameId && deck.windowRevealed && deck.showControllerNotice && deck.isControllerConnected}
   <div class="connection-notice" class:is-left={deck.overlay === "control-center"}>

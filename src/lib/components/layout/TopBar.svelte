@@ -5,7 +5,7 @@
   import { playSelect } from "../../sound";
 
   const nextDownZone = $derived(
-    deck.activeTab === "games" ? "home-tiles" : "media-tiles"
+    deck.activeTab === "games" ? "home-tiles" : deck.activeTab === "apps" ? "apps" : "media-tiles"
   );
   const upZone = $derived(deck.actionableToast ? "toast-actions" : undefined);
   const hiddenForIntro = $derived(deck.homeIntroPhase === "pre" || deck.homeIntroPhase === "sweep");
@@ -57,6 +57,25 @@
       }}
     >
       Media
+    </button>
+
+    <button
+      class="tab-btn ps-focus"
+      class:is-selected={deck.activeTab === "apps"}
+      style="--focus-radius: 999px"
+      use:focusable={{
+        id: "top-tab-apps",
+        scope: "main",
+        zone: "topbar",
+        row: 0,
+        col: 2,
+        downZone: nextDownZone,
+        upZone,
+        onFocus: () => deck.setHubScrolled(false),
+        onSelect: () => deck.setTab("apps"),
+      }}
+    >
+      Apps
     </button>
   </div>
 

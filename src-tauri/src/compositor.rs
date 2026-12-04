@@ -1,5 +1,6 @@
 use crate::{
     model::{DeckError, Result},
+    platform::windows,
     system, AppState,
 };
 use std::time::Duration;
@@ -13,6 +14,8 @@ struct HyprIntOption {
 struct HyprClient {
     address: String,
     pid: i64,
+    #[serde(default)]
+    title: String,
     #[serde(default)]
     floating: bool,
     #[serde(default)]
@@ -131,7 +134,11 @@ async fn find_consoleplus_client() -> Result<Option<(HyprClient, Vec<HyprClient>
         let clients: Vec<HyprClient> = serde_json::from_slice(&raw.stdout)?;
         if let Some(pos) = clients
             .iter()
-            .position(|c| c.pid == i64::from(std::process::id()) && valid_hypr_address(&c.address))
+            .position(|c| {
+                c.pid == i64::from(std::process::id())
+                    && c.title != windows::OSK_TITLE
+                    && valid_hypr_address(&c.address)
+            })
         {
             let mut rest = clients;
             let me = rest.swap_remove(pos);
@@ -183,15 +190,15 @@ pub(crate) async fn present_hyprland_overlay(state: &AppState, prior_game_fs: i3
             "function() ",
             "local me, game = nil, nil; ",
             "for _, w in ipairs(hl.get_windows()) do ",
-            "if w.pid == {my_pid} then me = w end; ",
+            "if w.pid == {my_pid} and w.title ~= \"{osk_title}\" then me = w end; ",
             "if \"{game_addr_lua}\" ~= \"\" and w.address == \"{game_addr_lua}\" then game = w end; ",
             "end; ",
             "if not me then return end; ",
             "local sel = \"address:\" .. me.address; ",
-            "hl.dispatch(hl.dsp.window.float({{ action = \"set\", window = sel }})); ",
+            "hl.dispatch(hl.dsp.window.float({{ action = \"on\", window = sel }})); ",
             "hl.dispatch(hl.dsp.window.resize({{ x = {mw}, y = {mh}, relative = false, window = sel }})); ",
             "hl.dispatch(hl.dsp.window.move({{ x = {mx}, y = {my}, relative = false, window = sel }})); ",
-            "hl.dispatch(hl.dsp.window.pin({{ action = \"set\", window = sel }})); ",
+            "hl.dispatch(hl.dsp.window.pin({{ action = \"on\", window = sel }})); ",
             "if game and {prior_game_fs} > 0 and (game.fullscreen or 0) == 0 then ",
             "local mode = ({prior_game_fs} == 1) and \"maximized\" or \"fullscreen\"; ",
             "hl.dispatch(hl.dsp.window.fullscreen({{ mode = mode, action = \"set\", window = \"address:\" .. game.address }})); ",
@@ -201,6 +208,7 @@ pub(crate) async fn present_hyprland_overlay(state: &AppState, prior_game_fs: i3
             "end"
         ),
         my_pid = my_pid,
+        osk_title = windows::OSK_TITLE,
         game_addr_lua = game_addr_lua,
         mw = mw,
         mh = mh,
@@ -235,7 +243,7 @@ pub(crate) async fn unpin_shell() -> Result<()> {
         if me.pinned {
             let selector = format!("address:{}", me.address);
             let lua =
-                format!(r#"hl.dsp.window.pin({{ action = "unset", window = "{selector}" }})"#);
+                format!(r#"hl.dsp.window.pin({{ action = "off", window = "{selector}" }})"#);
             hypr_dispatch(&lua, "pin", &selector).await;
         }
     }

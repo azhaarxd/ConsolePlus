@@ -8,6 +8,7 @@
 import { listen_event } from "./api";
 import type { ControllerButton } from "./types";
 import { unlockAudio } from "./sound";
+import { initPointerGestures } from "./pointer";
 
 export type ButtonHandler = (button: ControllerButton) => void;
 
@@ -310,6 +311,10 @@ export async function initInputSystem(handler: ButtonHandler): Promise<() => voi
   window.addEventListener("pointerdown", markDesktopInput, true);
   window.addEventListener("keydown", handleKeyDown);
   window.addEventListener("keyup", handleKeyUp);
+  const stopGestures = initPointerGestures((button) => {
+    if (suspended && button !== "ps" && button !== "circle") return;
+    onButtonPressCallback?.(button);
+  }, markDesktopInput);
 
   unlistenBackend = await listen_event("input:button", ({ button, pressed }) => {
     backendInputActiveUntil = performance.now() + 5000;
@@ -326,6 +331,7 @@ export async function initInputSystem(handler: ButtonHandler): Promise<() => voi
     window.removeEventListener("pointerdown", markDesktopInput, true);
     window.removeEventListener("keydown", handleKeyDown);
     window.removeEventListener("keyup", handleKeyUp);
+    stopGestures();
     if (rafId !== null) {
       cancelAnimationFrame(rafId);
       rafId = null;

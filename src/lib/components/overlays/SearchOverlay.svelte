@@ -35,7 +35,14 @@
         img: m.icon,
         kind: "media" as const,
       }));
-    return [...gItems, ...mItems];
+    // Apps only once something is typed: there are too many to browse here.
+    const aItems = !q ? [] : deck.desktopApps
+      .filter((a) => a.name.toLowerCase().includes(q) || a.description?.toLowerCase().includes(q)
+        || a.keywords.some((k) => k.toLowerCase().includes(q)))
+      .map((a) => ({ id: a.id, title: a.name, sub: "App", img: a.icon ?? undefined, kind: "app" as const }));
+    const all = [...gItems, ...mItems, ...aItems];
+    // Names that start with the query first; otherwise games, media, then apps.
+    return q ? all.sort((a, b) => Number(!a.title.toLowerCase().startsWith(q)) - Number(!b.title.toLowerCase().startsWith(q))) : all;
   });
 
   function appendChar(ch: string) {
@@ -59,6 +66,7 @@
   }
 
   onMount(() => {
+    if (!deck.desktopAppsLoaded) void deck.loadDesktopApps();
     const onOskShortcut = (ev: Event) => {
       const btn = (ev as CustomEvent<string>).detail;
       if (btn === "square") backspace();
@@ -91,7 +99,7 @@
         <circle cx="11" cy="11" r="7" />
         <path d="M20 20L16.2 16.2" stroke-linecap="round" />
       </svg>
-      <input type="search" aria-label="Search games and media" placeholder="Search Games and Media" bind:value={query}
+      <input type="search" aria-label="Search games, media and apps" placeholder="Search Games, Media and Apps" bind:value={query}
         onkeydown={(event) => { if (event.key === "Enter") { event.preventDefault(); event.stopPropagation(); event.currentTarget.blur(); focusManager.focusZone("search-results"); } }} />
     </div>
 
@@ -112,6 +120,10 @@
               playSelect();
               if (item.kind === "game") {
                 deck.focusGameOnHome(item.id);
+              } else if (item.kind === "app") {
+                const app = deck.desktopApps.find((a) => a.id === item.id);
+                deck.closeAllOverlays();
+                if (app) void deck.openDesktopApp(app);
               } else {
                 const app = deck.mediaApps.find((m) => m.id === item.id);
                 deck.closeAllOverlays();

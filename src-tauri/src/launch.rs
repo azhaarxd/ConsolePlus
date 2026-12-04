@@ -534,6 +534,11 @@ fn desktop_environment() -> Result<BTreeMap<String, String>> {
         "__GLX_VENDOR_LIBRARY_NAME",
         "__VK_LAYER_NV_optimus",
         "VK_DRIVER_FILES",
+        // The look apps get: the account's own, or the Console+ session's dark defaults.
+        "GTK_THEME",
+        "ADW_DEBUG_COLOR_SCHEME",
+        "QT_QPA_PLATFORMTHEME",
+        "QT_STYLE_OVERRIDE",
     ] {
         if let Ok(value) = std::env::var(name) {
             environment.insert(name.to_string(), value);

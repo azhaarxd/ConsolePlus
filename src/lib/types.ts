@@ -43,6 +43,13 @@ export type NowPlaying = {
 
 export type WakeTheme = "cobalt" | "aurora" | "violet" | "ember";
 
+/** What Console+ is set up for; see `deck.setMode`. */
+export type ConsoleMode = "gaming" | "entertainment" | "productivity";
+export interface PowerProfiles {
+  active: string;
+  available: string[];
+}
+
 export type Settings = {
   accentColor: string;
   soundVolume: number;
@@ -51,6 +58,7 @@ export type Settings = {
   homeMusic: boolean;
   wakeTheme: WakeTheme;
   effects?: "system" | "full" | "reduced" | "off";
+  mode?: ConsoleMode;
 };
 
 export type FoundGame = {
@@ -103,4 +111,41 @@ export type ConsolePlusEventMap = {
   "display:expired": string;
   "desktop:notification": { id: number; app: string; title: string; body: string };
   "desktop:notification-closed": number;
+  "apps:boxes": BoxesView;
+  "apps:box-menu": string;
+  "apps:box-closed": { name: string; opened: boolean };
+  "polkit:request": PolkitRequest;
+  "polkit:prompt": { cookie: string; text: string; echo: boolean };
+  "polkit:message": { cookie: string; text: string; error: boolean };
+  "polkit:done": { cookie: string; success: boolean };
+  "osk:visible": boolean;
 };
+
+/** polkit asking for a password (or other PAM answer) before a privileged change. */
+export interface PolkitRequest {
+  cookie: string;
+  actionId: string;
+  /** What it's for, written by the program that asked. */
+  message: string;
+  iconName: string;
+  /** The account whose password is asked for, and its full name. */
+  user: string;
+  userName: string;
+}
+
+/** How a desktop app's window sits in Console+: in a frame, full screen, snapped to one half
+ *  of the screen, or (outside the Console+ session) back on the desktop as a normal window. */
+export type BoxLayout = "boxed" | "full" | "left" | "right" | "desktop";
+export interface AppBox {
+  unit: string; appId: string; name: string; icon: string | null;
+  /** The app's window, once it has opened one. */
+  address: string | null;
+  layout: BoxLayout;
+}
+export interface BoxesView {
+  /** In the order they were opened. */
+  boxes: AppBox[];
+  /** Units on screen, the active one first; two when a pair is snapped side by side. */
+  shown: string[];
+}
+export interface FrameRect { x: number; y: number; width: number; height: number }

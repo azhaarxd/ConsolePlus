@@ -2,7 +2,8 @@
   import { onMount } from "svelte";
   import { IS_MOCK } from "../../api";
   import { focusManager, focusable } from "../../focus.svelte";
-  import { buildGameTrophies, deck, type OnlinePresence } from "../../state/deck.svelte";
+  import { buildGameTrophies, deck, MODES, type OnlinePresence } from "../../state/deck.svelte";
+  import type { ConsoleMode } from "../../types";
   import { playBack, playSelect } from "../../sound";
   import ActionHints from "../common/ActionHints.svelte";
   import ControllerLink from "../common/ControllerLink.svelte";
@@ -22,6 +23,7 @@
     | "mic"
     | "accessories"
     | "profile"
+    | "mode"
     | "power";
 
   const initialDockKey = (
@@ -44,8 +46,11 @@
     { id: "mic", label: "Mic" },
     { id: "accessories", label: "Accessories" },
     { id: "profile", label: "Profile" },
+    { id: "mode", label: "Mode" },
     { id: "power", label: "Power" },
   ];
+  const MODE_ORDER: ConsoleMode[] = ["gaming", "entertainment", "productivity"];
+  const POWER_NAMES: Record<string, string> = { "power-saver": "Power Saver", balanced: "Balanced", performance: "Performance" };
 
   const featuredGame = $derived(deck.runningGame ?? deck.focusedGame);
   const featuredTrophies = $derived(
@@ -91,6 +96,7 @@
   }
 
   onMount(() => {
+    void deck.refreshPowerProfiles();
     if (openSheet === "profile") {
       queueMicrotask(() => {
         focusManager.focusZone("cc-sheet", undefined, false);
@@ -392,7 +398,7 @@
       </section>
     {:else}
       <!-- Compact PS5 Popover Quick-Sheet Anchored Above Dock -->
-      <section class="cc-quick-sheet" data-focus-scroll aria-label="Quick Control Sheet" style="--dock-offset: {(dockItems.findIndex(item => item.id === openSheet) - 4.5) * 116}px">
+      <section class="cc-quick-sheet" data-focus-scroll aria-label="Quick Control Sheet" style="--dock-offset: {(dockItems.findIndex(item => item.id === openSheet) - (dockItems.length - 1) / 2) * 116}px">
         <div class="sheet-head">
           <h3>{dockItems.find((d) => d.id === openSheet)?.label}</h3>
           <button class="sheet-back" onclick={closeSheetToDock}>✕</button>
@@ -593,6 +599,39 @@
               <div class="bar-fill" style="transform: scaleX({deck.settings.soundVolume / 100})"></div>
             </div>
           </button>
+        {:else if openSheet === "mode"}
+          <div class="sheet-list">
+            {#each MODE_ORDER as mode, row (mode)}
+              <button
+                class="sheet-row-btn mode-row ps-focus"
+                class:is-current={deck.mode === mode}
+                style="--focus-radius: 10px"
+                use:focusable={{
+                  id: `cc-sheet-mode-${mode}`,
+                  scope: "control-center",
+                  zone: "cc-sheet",
+                  row,
+                  col: 0,
+                  downZone: row === MODE_ORDER.length - 1 ? "cc-dock" : undefined,
+                  onSelect: () => {
+                    playSelect();
+                    void deck.setMode(mode);
+                  },
+                }}
+              >
+                <strong>{deck.mode === mode ? "✓ " : ""}{MODES[mode].title}</strong>
+                <span>{MODES[mode].detail}</span>
+              </button>
+            {/each}
+          </div>
+          {#if deck.powerProfiles}
+            <div class="sheet-kv-list">
+              <div class="tel-row">
+                <span>Power profile</span>
+                <strong>{POWER_NAMES[deck.powerProfiles.active] ?? deck.powerProfiles.active}</strong>
+              </div>
+            </div>
+          {/if}
         {:else if openSheet === "mic"}
           <div class="sheet-kv-list">
             <div class="tel-row">
@@ -953,6 +992,12 @@
               >
                 <ProfileAvatar profile={deck.activeProfile} />
               </span>
+            {:else if item.id === "mode"}
+              <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round">
+                <path d="M4 7h10M18 7h2M4 17h2M10 17h10" />
+                <circle cx="16" cy="7" r="2.2" />
+                <circle cx="8" cy="17" r="2.2" />
+              </svg>
             {:else}
               <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2">
                 <path d="M12 3v9" stroke-linecap="round" />
@@ -1441,6 +1486,15 @@
   .sheet-row-btn:global([data-focused="true"]) {
     background: rgb(var(--fg-rgb) / 0.16);
   }
+
+  .mode-row {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+  .mode-row strong { font-weight: 400; }
+  .mode-row span { font-size: 12.5px; font-weight: 300; color: var(--text-muted); }
+  .mode-row.is-current strong { color: var(--accent); }
 
   .sheet-notif-item {
     padding: 10px 12px;

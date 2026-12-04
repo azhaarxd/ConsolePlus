@@ -4,7 +4,11 @@
   import { focusManager, focusable } from "../../focus.svelte";
   import ChoiceRow from "../common/ChoiceRow.svelte";
 
-  let { kind, scope = "settings", zone = "settings-content" }: { kind: "apps" | "displays"; scope?: string; zone?: string } = $props();
+  let { kind, scope = "settings", zone = "settings-content", startRow = 0 }: {
+    kind: "apps" | "displays"; scope?: string; zone?: string;
+    /** Added to every row, for pages that put other rows above these. */
+    startRow?: number;
+  } = $props();
   let apps = $state<api.DesktopApp[]>([]);
   let windows = $state<api.DesktopWindow[]>([]);
   let displays = $state<api.Display[]>([]);
@@ -21,11 +25,11 @@
   const mode = $derived(selected?.availableModes[modeIndex]);
 
   function place(id: string, row: number) {
-    return { id: "desktop-" + id, scope, zone, row, col: 0 };
+    return { id: "desktop-" + id, scope, zone, row: startRow + row, col: 0 };
   }
 
   function action(id: string, row: number, onSelect: () => void, adjust?: (direction: number) => void, col = 0) {
-    return { id: "desktop-" + id, scope, zone, row, col, onSelect,
+    return { id: "desktop-" + id, scope, zone, row: startRow + row, col, onSelect,
       onLeft: adjust ? () => { adjust(-1); return true; } : undefined,
       onRight: adjust ? () => { adjust(1); return true; } : undefined };
   }

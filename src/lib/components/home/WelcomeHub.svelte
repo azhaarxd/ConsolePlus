@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { onMount } from "svelte";
+  import { storage_usage, type StorageVolume } from "../../api";
   import { focusable } from "../../focus.svelte";
   import { deck, type WelcomeWallpaper } from "../../state/deck.svelte";
   import { playSelect } from "../../sound";
@@ -7,9 +9,19 @@
 
   const cab = $derived(deck.trophyCabinet);
   const battPct = $derived(deck.systemStatus.controller?.battery ?? 84);
-  const usedStorageGb = $derived(Math.min(760, 118 + deck.games.length * 64));
-  const totalStorageGb = 825; // Iconic PS5 825 GB custom NVMe SSD capacity
-  const storagePct = $derived(Math.round((usedStorageGb / totalStorageGb) * 100));
+  // The real disk: the one holding /home (where games usually live), else the system disk.
+  let volume = $state<StorageVolume | null>(null);
+  const storagePct = $derived(volume ? Math.round((volume.used / Math.max(1, volume.size)) * 100) : 0);
+  onMount(() => {
+    storage_usage()
+      .then((usage) => { volume = usage.volumes.find((entry) => entry.mount === "/home") ?? usage.volumes[0] ?? null; })
+      .catch(() => { volume = null; });
+  });
+
+  function size(bytes: number): string {
+    const gb = bytes / 1024 ** 3;
+    return gb >= 1000 ? `${(gb / 1024).toFixed(1)} TB` : `${Math.round(gb)} GB`;
+  }
 
   const WALLPAPER_LABELS: Record<WelcomeWallpaper, string> = {
     cobalt: "PlayStation Cobalt",
@@ -59,7 +71,7 @@
   </div>
 
   <div class="widgets-grid">
-    <!-- Widget 1: Console Storage (PS5 825GB Ultra-High Speed SSD) -->
+    <!-- Widget 1: storage on this computer -->
     <button
       class="wh-widget ps-focus ps-has-frame"
       style="--focus-radius: 16px"
@@ -78,13 +90,18 @@
     >
       <span class="ps-focus-frame" aria-hidden="true"></span>
       <div class="w-top">
-        <span class="w-kicker">CONSOLE STORAGE</span>
+        <span class="w-kicker">STORAGE</span>
         <span class="w-sub">{deck.games.length} Games Installed</span>
       </div>
       <div class="w-bottom">
         <div class="storage-vals">
-          <strong>{totalStorageGb - usedStorageGb} GB</strong>
-          <span>Free of {totalStorageGb} GB</span>
+          {#if volume}
+            <strong>{size(volume.available)}</strong>
+            <span>Free of {size(volume.size)}</span>
+          {:else}
+            <strong>—</strong>
+            <span>Checking storage…</span>
+          {/if}
         </div>
         <div class="ps-bar">
           <div class="ps-bar-fill" style="transform: scaleX({storagePct / 100})"></div>

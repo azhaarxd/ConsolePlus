@@ -114,6 +114,8 @@ class SpatialFocusManager {
     node.dataset.focused = this.focusedId === currentId ? "true" : "false";
 
     const handlePointerMove = (event: PointerEvent) => {
+      // Hover is a mouse idea: a finger dragging across tiles is a swipe (pointer.ts).
+      if (event.pointerType === "touch") return;
       if (event.clientX === this.pointerX && event.clientY === this.pointerY) return;
       this.pointerX = event.clientX;
       this.pointerY = event.clientY;

@@ -1,5 +1,6 @@
 <script lang="ts">
   import DesktopSettings from "./DesktopSettings.svelte";
+  import SystemSettings, { type SystemPage } from "./SystemSettings.svelte";
   import DeviceSettings from "./DeviceSettings.svelte";
   import { onMount } from "svelte";
   import { IS_MOCK } from "../../api";
@@ -101,17 +102,49 @@
 
   // Authentic 1:1 PS5 System Settings Category Order
   const CATEGORIES: { id: Section; title: string }[] = [
-    { id: "apps", title: "Desktop Apps and Windows" },
-    { id: "displays", title: "Displays" },
+    { id: "modes", title: "Modes" },
     { id: "network", title: "Network" },
-    { id: "users", title: "Local Profiles" },
-    { id: "system", title: "System" },
+    { id: "bluetooth", title: "Bluetooth" },
+    { id: "displays", title: "Displays and Brightness" },
     { id: "appearance", title: "Sound and Screen" },
-    { id: "theme", title: "Theme" },
+    { id: "notifications", title: "Notifications" },
+    { id: "apps", title: "Desktop Apps and Windows" },
+    { id: "defaults", title: "Default Apps" },
     { id: "controller", title: "Accessories" },
+    { id: "input", title: "Keyboard, Mouse and Touchpad" },
+    { id: "users", title: "Local Profiles" },
+    { id: "theme", title: "Theme" },
+    { id: "power", title: "Power and Battery" },
+    { id: "datetime", title: "Date and Time" },
+    { id: "storage", title: "Storage" },
     { id: "games", title: "Saved Data and Game/App Settings" },
     { id: "integrations", title: "Game Artwork" },
+    { id: "system", title: "About" },
   ];
+
+  /** The open SystemSettings page, asked first when Circle is pressed. */
+  let systemPage = $state<SystemSettings>();
+
+  /** Pages drawn by SystemSettings. */
+  const SYSTEM_PAGES: Partial<Record<Section, SystemPage>> = {
+    modes: "modes", notifications: "notifications", defaults: "defaults", input: "input",
+    power: "power", datetime: "datetime", storage: "storage",
+  };
+
+  /** Stroke icons for categories that have no drawing of their own below. */
+  const CATEGORY_ICONS: Partial<Record<Section, string>> = {
+    modes: "M4 7h10M18 7h2M4 17h2M10 17h10M16 4.8v4.4M8 14.8v4.4",
+    bluetooth: "M7 7l10 10-5 4V3l5 4L7 17",
+    displays: "M3.5 5h17v11h-17zM9 20h6M12 16v4",
+    notifications: "M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20.5h4",
+    apps: "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z",
+    defaults: "M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.4 6.7 19.4l1.2-6L3.4 9.3l6-.7z",
+    controller: "M7 9h10a4 4 0 0 1 4 4v1a3 3 0 0 1-5.4 1.8L14.5 14h-5l-1.1 1.8A3 3 0 0 1 3 14v-1a4 4 0 0 1 4-4zM8 11.5v3M6.5 13h3",
+    input: "M3 7h18v10H3zM7 11h1M10 11h1M13 11h1M16 11h1M8 14h8",
+    power: "M3 8h15v8H3zM18 11h2v2h-2M6 10.5v3M9 10.5v3M12 10.5v3",
+    datetime: "M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zM12 7.5V12l3 2",
+    storage: "M4 6.5h16v4H4zM4 13.5h16v4H4zM7 8.5h.01M7 15.5h.01",
+  };
 
   function cycleEffects() {
     const modes = ["system", "full", "reduced", "off"] as const;
@@ -310,6 +343,7 @@
       if (deck.overlay !== "settings") return;
       if (activeSubpage !== null) {
         ev.preventDefault();
+        if (systemPage?.back()) return;
         stepBackToCategories();
       }
     };
@@ -388,6 +422,10 @@
               <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8">
                 <path d="M2 15c4-5 7 5 11 0s7 5 11 0" stroke-linecap="round" />
                 <path d="M2 19c4-5 7 5 11 0s7 5 11 0" stroke-linecap="round" opacity=".55" />
+              </svg>
+            {:else if CATEGORY_ICONS[cat.id]}
+              <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d={CATEGORY_ICONS[cat.id]} />
               </svg>
             {:else if cat.id === "integrations"}
               <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8">
@@ -552,7 +590,24 @@
           <button class="ps-btn ps-focus" use:focusable={{
             id: "desktop-back", scope: "settings", zone: "settings-content", row: 0, col: 0, onSelect: stepBackToCategories,
           }}>‹ Categories</button>
-          {#key activeSubpage}<DesktopSettings kind={activeSubpage} />{/key}
+          {#key activeSubpage}
+            {#if activeSubpage === "displays"}<SystemSettings kind="light" startRow={1} />{/if}
+            <DesktopSettings kind={activeSubpage} startRow={activeSubpage === "displays" ? 10 : 0} />
+          {/key}
+        </div>
+      {:else if SYSTEM_PAGES[activeSubpage]}
+        <div class="narrow-pane">
+          <button class="ps-btn ps-focus" style="--focus-radius: 999px" use:focusable={{
+            id: "system-page-back", scope: "settings", zone: "settings-content", row: 0, col: 0, onSelect: stepBackToCategories,
+          }}>‹ Categories</button>
+          {#key activeSubpage}<SystemSettings bind:this={systemPage} kind={SYSTEM_PAGES[activeSubpage]!} startRow={1} />{/key}
+        </div>
+      {:else if activeSubpage === "bluetooth"}
+        <div class="narrow-pane">
+          <button class="ps-btn ps-focus" style="--focus-radius: 999px" use:focusable={{
+            id: "bt-back", scope: "settings", zone: "settings-content", row: 0, col: 0, onSelect: stepBackToCategories,
+          }}>‹ Categories</button>
+          <DeviceSettings kind="bluetooth" devices="all" />
         </div>
       {:else if activeSubpage === "network"}
         <div class="narrow-pane">
@@ -590,6 +645,7 @@
             ‹ Categories
           </button>
 
+          <SystemSettings kind="about" startRow={1} />
           <div class="info-card">
             <div class="row-between">
               <span>Console Shell</span>
