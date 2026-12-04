@@ -64,6 +64,8 @@ Console+ keeps SQLite data in `~/.local/share/consoleplus/consoleplus.sqlite3` a
 
 ## Statistics and achievements
 
+Codex contributed the session statistics and achievement tracking in milestone M6.
+
 Home shows pinned games first, then the rest of the library, most recently played first in each group. Choose **Statistics** under a game for its session count, average, longest session and first and last play dates. Choose **All games**, or open **Statistics** on the Game Library tile, for your current streak and five most-played games.
 
 The chart covers 30 local dates. Sessions spanning midnight contribute to each date in proportion to the time spent on it. Imported playtime counts toward lifetime totals. Daily minutes, streaks and Console+ milestones use sessions recorded by Console+. A streak continues through today if you played yesterday.
