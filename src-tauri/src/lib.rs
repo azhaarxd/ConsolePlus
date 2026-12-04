@@ -13,6 +13,7 @@ mod notifications;
 mod osk;
 mod perf;
 mod equalizer;
+mod desktop_mode;
 mod paths;
 mod platform;
 mod polkit;
@@ -511,6 +512,12 @@ async fn power_action(
                 }
                 system::output("hyprctl", &["dispatch", "hl.dsp.exit()"]).await?;
                 return Ok(());
+            }
+            // Over a running game, leaving hands the screen back to the game properly.
+            if let Some(session) = running.as_ref() {
+                if state.is_window_visible() && state.ready.lock().unwrap().game_mapped {
+                    return hide_game_overlay(&app, &state, Some(session)).await;
+                }
             }
             return hide_window(&app, &state);
         }
@@ -1143,6 +1150,10 @@ pub fn run() {
             devices::set_bluetooth_power,
             system_settings::external_displays,
             system_settings::set_external_brightness,
+            desktop_mode::desktop_mode_state,
+            desktop_mode::set_desktop_component,
+            desktop_mode::enter_desktop_mode,
+            desktop_mode::exit_desktop_mode,
             polkit::polkit_cancel,
             system_settings::about_system,
             system_settings::storage_usage,

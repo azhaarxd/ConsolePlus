@@ -429,7 +429,9 @@ export async function media_control(action: MediaControlAction): Promise<void> {
 }
 
 export async function is_console_session(): Promise<boolean> {
-  return IS_MOCK ? false : invoke<boolean>("is_console_session");
+  // The preview acts as the Console+ session with localStorage consoleplus.mock.console = "1".
+  if (IS_MOCK) return typeof localStorage !== "undefined" && localStorage.getItem("consoleplus.mock.console") === "1";
+  return invoke<boolean>("is_console_session");
 }
 
 export async function is_window_shown(): Promise<boolean> {
@@ -1107,4 +1109,40 @@ export async function set_external_brightness(bus: number, percent: number): Pro
   if (!IS_MOCK) return invoke("set_external_brightness", { bus, percent });
   const display = mockMonitors.find((item) => item.bus === bus);
   if (display) display.percent = percent;
+}
+
+export interface DesktopComponent { command: string; enabled: boolean }
+export interface DesktopModeState { available: boolean; active: boolean; components: DesktopComponent[]; reason: string | null }
+const mockDesktop: DesktopModeState = {
+  available: true,
+  active: false,
+  components: [],
+  reason: null,
+};
+const MOCK_DESKTOP_FOUND: DesktopComponent[] = [
+  { command: "qs -c $qsConfig", enabled: true },
+  { command: "$HOME/.config/hypr/custom/scripts/__restore_video_wallpaper.sh", enabled: true },
+  { command: "hypridle", enabled: false },
+  { command: "easyeffects --hide-window --service-mode", enabled: true },
+  { command: "$HOME/.local/bin/consoleplus --background", enabled: false },
+];
+export const desktop_mode_state = (): Promise<DesktopModeState> => IS_MOCK
+  ? Promise.resolve(structuredClone(mockDesktop)) : invoke("desktop_mode_state");
+export async function set_desktop_component(command: string, enabled: boolean): Promise<DesktopComponent[]> {
+  if (!IS_MOCK) return invoke("set_desktop_component", { command, enabled });
+  const entry = mockDesktop.components.find((component) => component.command === command);
+  if (!entry) throw new Error("That startup app is no longer listed.");
+  entry.enabled = enabled;
+  return structuredClone(mockDesktop.components);
+}
+export async function enter_desktop_mode(): Promise<void> {
+  if (!IS_MOCK) return invoke("enter_desktop_mode");
+  if (mockDesktop.components.length === 0) mockDesktop.components = structuredClone(MOCK_DESKTOP_FOUND);
+  mockDesktop.active = true;
+  emitMock("desktop:mode", true);
+}
+export async function exit_desktop_mode(): Promise<void> {
+  if (!IS_MOCK) return invoke("exit_desktop_mode");
+  mockDesktop.active = false;
+  emitMock("desktop:mode", false);
 }

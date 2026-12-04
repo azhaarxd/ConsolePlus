@@ -38,6 +38,8 @@ end
 if not prefers_dark() then
     hl.env("ADW_DEBUG_COLOR_SCHEME", "prefer-dark")
     if not os.getenv("GTK_THEME") then hl.env("GTK_THEME", "Adwaita:dark") end
+    -- Desktop mode drops this look again for the account's own desktop apps.
+    hl.env("CONSOLEPLUS_SET_DARK", "1")
 end
 
 hl.env("CONSOLEPLUS_LOGIN_MODE", "console")
@@ -72,4 +74,20 @@ hl.on("hyprland.start", function ()
 end)
 
 hl.bind("SUPER + P", hl.dsp.exec_cmd(run_consoleplus), { description = "Focus Console+" })
+
 hl.bind("CTRL + ALT + Escape", hl.dsp.exit(), { description = "Return to startup chooser" })
+
+-- Desktop mode (Power > Desktop Mode in Console+): the account's own Hyprland config on top of
+-- this one, with its startup apps held back for Console+ to start and later stop. Console+
+-- creates the marker and reloads; returning removes it and reloads again.
+if runtime then
+    local marker = io.open(runtime .. "/consoleplus/desktop-mode", "r")
+    if marker then
+        marker:close()
+        local desktop = loadfile(config .. "/consoleplus/desktop-mode.lua")
+        if desktop then
+            local ok, err = pcall(desktop)
+            if not ok then print("consoleplus: desktop-mode.lua: " .. tostring(err)) end
+        end
+    end
+end

@@ -125,6 +125,8 @@ export type ConsolePlusEventMap = {
   "input:button": { button: ControllerButton; pressed: boolean };
   "controller:unmapped": UnmappedPad[];
   "controller:raw": RawPadInput;
+  /** Desktop mode started (true) or ended (false), in the Console+ session. */
+  "desktop:mode": boolean;
   "system:status": SystemStatus;
   "media:nowPlaying": NowPlaying;
   "drive:gameFound": FoundGame;

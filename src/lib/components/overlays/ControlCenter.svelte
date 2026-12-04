@@ -111,6 +111,7 @@
 
   onMount(() => {
     void deck.refreshPowerProfiles();
+    void deck.refreshDesktopMode();
     if (openSheet === "profile") {
       queueMicrotask(() => {
         focusManager.focusZone("cc-sheet", undefined, false);
@@ -990,6 +991,30 @@
             >
               {deck.consoleSession ? "Sign Out to Startup" : "Return to Desktop"}
             </button>
+            {#if deck.consoleSession && (deck.desktopMode.available || deck.desktopMode.active)}
+              <button
+                class="sheet-row-btn mode-row ps-focus"
+                style="--focus-radius: 10px"
+                disabled={Boolean(deck.runningGame) && !deck.desktopMode.active}
+                use:focusable={{
+                  id: "cc-pwr-desktop-mode",
+                  scope: "control-center",
+                  zone: "cc-sheet",
+                  row: 4,
+                  col: 0,
+                  downZone: "cc-dock",
+                  disabled: Boolean(deck.runningGame) && !deck.desktopMode.active,
+                  onSelect: () => void deck.toggleDesktopMode(),
+                }}
+              >
+                <strong>{deck.desktopMode.active ? "Return to Console Mode" : "Desktop Mode"}</strong>
+                <span>
+                  {deck.desktopMode.active
+                    ? "Stops the desktop's apps and brings back the console"
+                    : deck.runningGame ? "Close the game first" : "Your own Hyprland desktop, in this session"}
+                </span>
+              </button>
+            {/if}
           </div>
         {/if}
       </section>

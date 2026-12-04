@@ -5,6 +5,9 @@
 import {
   IS_MOCK,
   about_system,
+  desktop_mode_state,
+  enter_desktop_mode,
+  exit_desktop_mode,
   desktop_apps,
   launch_desktop_app,
   app_boxes,
@@ -357,6 +360,8 @@ class ConsolePlusStore {
   overlay = $derived<OverlayKind>(this.overlayStack[this.overlayStack.length - 1] ?? null);
   activeProfile = $state<UserProfile>(PROFILES[0]);
   consoleSession = $state(false);
+  /** Desktop mode in the Console+ session: the account's own Hyprland desktop on top. */
+  desktopMode = $state<{ available: boolean; active: boolean; reason: string | null }>({ available: false, active: false, reason: null });
 
   // PS5 Persistent UI State
   onlineStatus = $state<OnlinePresence>(
@@ -727,6 +732,7 @@ class ConsolePlusStore {
         this.desktopNotifications = this.desktopNotifications.filter((item) => item.id !== id);
       }),
       listen_event("session:locked", (locked) => { this.sessionLocked = locked; }),
+      listen_event("desktop:mode", (active) => { this.desktopMode = { ...this.desktopMode, active }; }),
       listen_event("apps:boxes", (view) => this.applyBoxes(view)),
       listen_event("polkit:request", (request) => {
         if (this.polkitRequests.some((view) => view.request.cookie === request.cookie)) return;
@@ -1645,6 +1651,29 @@ class ConsolePlusStore {
       }
       this.reportCommandError("Could not save settings", error);
       return false;
+    }
+  }
+
+  async refreshDesktopMode(): Promise<void> {
+    try {
+      const { available, active, reason } = await desktop_mode_state();
+      this.desktopMode = { available, active, reason };
+    } catch {
+      // Keeps the last known state.
+    }
+  }
+
+  /** Switches between the console and the account's own desktop, in the Console+ session. */
+  async toggleDesktopMode(): Promise<void> {
+    playSelect();
+    const entering = !this.desktopMode.active;
+    this.closeAllOverlays();
+    try {
+      if (entering) await enter_desktop_mode();
+      else await exit_desktop_mode();
+      this.desktopMode = { ...this.desktopMode, active: entering };
+    } catch (error) {
+      this.reportCommandError(entering ? "Desktop mode didn't start" : "Couldn't return to the console", error);
     }
   }
 

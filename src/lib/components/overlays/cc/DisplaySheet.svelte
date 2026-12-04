@@ -10,7 +10,9 @@
   import { playSelect } from "../../../sound";
   import { focusLoadedRow, settle, sheetItem } from "./sheetFocus";
 
-  const NIGHT_DEFAULT = 4500;
+  /** The warmth Settings > Displays remembers, shared so both turn night light on alike. */
+  const NIGHT_KEY = "consoleplus.nightLightKelvin";
+  const nightDefault = () => Number(localStorage.getItem(NIGHT_KEY)) || 4500;
   let light = $state<LightState | null>(null);
   let monitors = $state<ExternalDisplay[] | null>(null);
   let message = $state("");
@@ -35,7 +37,7 @@
   function toggleNight() {
     if (light?.nightLight == null) return;
     playSelect();
-    const kelvin = nightOn ? 6500 : NIGHT_DEFAULT;
+    const kelvin = nightOn ? 6500 : nightDefault();
     light.nightLight = kelvin;
     applyNight(kelvin >= 6500 ? null : kelvin);
   }
@@ -43,8 +45,9 @@
   /** Warmer to the left. */
   function stepWarmth(delta: number) {
     if (!nightOn || light?.nightLight == null) return;
-    const kelvin = Math.max(2500, Math.min(6000, light.nightLight + delta));
+    const kelvin = Math.max(3000, Math.min(6000, light.nightLight + delta));
     light.nightLight = kelvin;
+    localStorage.setItem(NIGHT_KEY, String(kelvin));
     applyNight(kelvin);
   }
 
@@ -90,7 +93,7 @@
         <strong>{nightOn ? `${light.nightLight} K` : "Off"}</strong>
       </div>
       {#if nightOn}
-        <div class="bar-track warm"><div class="bar-fill" style="transform: scaleX({(6000 - light.nightLight!) / 3500})"></div></div>
+        <div class="bar-track warm"><div class="bar-fill" style="transform: scaleX({(6000 - light.nightLight!) / 3000})"></div></div>
       {/if}
     </button>
   {/if}
