@@ -189,7 +189,7 @@ html.is-controller-connected *::after {
   cursor: none !important;
 }
 
-/* Transparent WebView compositing when PS5 Control Center overlays a live fullscreen game */
+/* Transparent WebView compositing when the Control Center overlays a live fullscreen game */
 html.is-ingame-overlay,
 html.is-ingame-overlay body,
 html.is-ingame-overlay #app {

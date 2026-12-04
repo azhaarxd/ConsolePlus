@@ -1,7 +1,9 @@
-// The startup wave: a PS3-style ribbon of light drawn in the PS5's cool palette.
+// The startup wave: ribbons of light behind the intro, the wake screen and profile selection.
 // Each ribbon is a bundle of thin lines that share a flowing centre line and twist
 // around it, so the bundle pinches and fans out as it moves. A highlight travels along
-// the lines, and a few motes twinkle near the ribbon.
+// the lines, and a few motes twinkle near the ribbon. One instance runs for the whole
+// startup (see SystemBackdrop), so the background never cuts between screens.
+import type { RGB, WakePalette } from "./wakePalettes";
 
 const TAU = Math.PI * 2;
 const clamp01 = (x: number) => (x < 0 ? 0 : x > 1 ? 1 : x);
@@ -15,12 +17,11 @@ interface Ribbon {
   alpha: number;
   speed: number;
   phase: number;
-  color: [number, number, number];
 }
 
 const RIBBONS: Ribbon[] = [
-  { y: 0.6, amp: 0.07, twist: 0.05, lines: 26, alpha: 0.3, speed: 0.34, phase: 0, color: [150, 190, 255] },
-  { y: 0.65, amp: 0.05, twist: 0.034, lines: 14, alpha: 0.15, speed: -0.24, phase: 2.1, color: [118, 148, 255] },
+  { y: 0.6, amp: 0.07, twist: 0.05, lines: 26, alpha: 0.3, speed: 0.34, phase: 0 },
+  { y: 0.65, amp: 0.05, twist: 0.034, lines: 14, alpha: 0.15, speed: -0.24, phase: 2.1 },
 ];
 
 interface Mote {
@@ -50,14 +51,53 @@ function tracePath(ctx: CanvasRenderingContext2D, r: Ribbon, t: number, lane: nu
   }
 }
 
-function rgba([r, g, b]: [number, number, number], a: number) {
+function rgba([r, g, b]: RGB, a: number) {
   return `rgba(${r}, ${g}, ${b}, ${Math.max(0, a).toFixed(4)})`;
 }
 
-/** Starts drawing the wave into `canvas`. Returns a function that stops it. */
-export function startBootWave(canvas: HTMLCanvasElement): () => void {
+export type WaveOptions = {
+  palette: WakePalette;
+  /** Draw a single frame (reduced or no effects) instead of animating. */
+  still?: boolean;
+  /** Fade the ribbons in as the intro starts. Otherwise they are fully shown at once. */
+  reveal?: boolean;
+};
+
+export type WaveHandle = {
+  stop(): void;
+  /** Blends to a new palette over about half a second. */
+  setPalette(palette: WakePalette): void;
+};
+
+const SETTLED_TIME = 6; // seconds; the intro is over, so the wave can run at a lower frame rate
+const SETTLED_FRAME_MS = 1000 / 30;
+const PALETTE_BLEND_S = 0.6;
+
+const mix = (a: RGB, b: RGB, k: number): RGB => [
+  Math.round(a[0] + (b[0] - a[0]) * k),
+  Math.round(a[1] + (b[1] - a[1]) * k),
+  Math.round(a[2] + (b[2] - a[2]) * k),
+];
+
+type Colours = { ribbons: [RGB, RGB]; highlight: RGB; moteCore: RGB; moteHalo: RGB };
+const coloursOf = (p: WakePalette): Colours => ({
+  ribbons: [p.ribbons[0], p.ribbons[1]],
+  highlight: p.highlight,
+  moteCore: p.moteCore,
+  moteHalo: p.moteHalo,
+});
+const blend = (a: Colours, b: Colours, k: number): Colours => ({
+  ribbons: [mix(a.ribbons[0], b.ribbons[0], k), mix(a.ribbons[1], b.ribbons[1], k)],
+  highlight: mix(a.highlight, b.highlight, k),
+  moteCore: mix(a.moteCore, b.moteCore, k),
+  moteHalo: mix(a.moteHalo, b.moteHalo, k),
+});
+
+/** Starts drawing the wave into `canvas`. */
+export function startWave(canvas: HTMLCanvasElement, options: WaveOptions): WaveHandle {
   const ctx = canvas.getContext("2d");
-  if (!ctx) return () => {};
+  if (!ctx) return { stop() {}, setPalette() {} };
+  const still = Boolean(options.still);
 
   const motes: Mote[] = Array.from({ length: 38 }, (_, i) => {
     const n = (k: number) => {
@@ -69,10 +109,17 @@ export function startBootWave(canvas: HTMLCanvasElement): () => void {
 
   let raf = 0;
   let start = 0;
+  let lastDrawn = 0;
+  let stopped = false;
+  // Without the intro, start the clock as if the reveal had already played.
+  const offset = options.reveal && !still ? 0 : SETTLED_TIME;
+  let from = coloursOf(options.palette);
+  let to = from;
+  let blendStart = -Infinity;
 
-  const frame = (now: number) => {
-    if (!start) start = now;
-    const t = (now - start) / 1000;
+  const draw = (t: number) => {
+    const k = clamp01((t - blendStart) / PALETTE_BLEND_S);
+    const colours = k >= 1 ? to : blend(from, to, smooth(k));
 
     // Measure the on-screen size: the console surface is scaled with a CSS transform.
     const dpr = Math.min(window.devicePixelRatio || 1, 1.25);
@@ -92,42 +139,43 @@ export function startBootWave(canvas: HTMLCanvasElement): () => void {
     ctx.lineJoin = "round";
     const step = Math.max(8, Math.round(w / 170));
 
-    for (const r of RIBBONS) {
+    RIBBONS.forEach((r, index) => {
+      const color = colours.ribbons[index] ?? colours.ribbons[0];
       const strength = (r.alpha / 0.2) * reveal;
 
       // Soft glow around the ribbon's centre line.
       for (const [width, alpha] of [[0.12, 0.02], [0.055, 0.035], [0.02, 0.06]] as const) {
         tracePath(ctx, r, t, 0.5, w, h, step);
         ctx.lineWidth = width * h;
-        ctx.strokeStyle = rgba(r.color, alpha * strength);
+        ctx.strokeStyle = rgba(color, alpha * strength);
         ctx.stroke();
       }
 
       // The lines themselves, fading out towards the screen edges.
       const base = ctx.createLinearGradient(0, 0, w, 0);
-      base.addColorStop(0, rgba(r.color, 0));
-      base.addColorStop(0.18, rgba(r.color, r.alpha * 0.55 * reveal));
-      base.addColorStop(0.5, rgba(r.color, r.alpha * 0.8 * reveal));
-      base.addColorStop(0.82, rgba(r.color, r.alpha * 0.55 * reveal));
-      base.addColorStop(1, rgba(r.color, 0));
+      base.addColorStop(0, rgba(color, 0));
+      base.addColorStop(0.18, rgba(color, r.alpha * 0.55 * reveal));
+      base.addColorStop(0.5, rgba(color, r.alpha * 0.8 * reveal));
+      base.addColorStop(0.82, rgba(color, r.alpha * 0.55 * reveal));
+      base.addColorStop(1, rgba(color, 0));
 
       // A bright highlight travelling along the ribbon.
       const sweep = ((t * 0.2 + r.phase * 0.13) % 1.5) - 0.25;
       const shine = ctx.createLinearGradient(0, 0, w, 0);
-      shine.addColorStop(clamp01(sweep - 0.14), "rgba(255, 255, 255, 0)");
-      shine.addColorStop(clamp01(sweep), rgba([235, 244, 255], r.alpha * 1.4 * reveal));
-      shine.addColorStop(clamp01(sweep + 0.14), "rgba(255, 255, 255, 0)");
+      shine.addColorStop(clamp01(sweep - 0.14), rgba(colours.highlight, 0));
+      shine.addColorStop(clamp01(sweep), rgba(colours.highlight, r.alpha * 1.4 * reveal));
+      shine.addColorStop(clamp01(sweep + 0.14), rgba(colours.highlight, 0));
 
       ctx.lineWidth = Math.max(1, dpr * 0.9);
-      for (let k = 0; k < r.lines; k++) {
-        const lane = r.lines === 1 ? 0.5 : k / (r.lines - 1);
+      for (let lineIndex = 0; lineIndex < r.lines; lineIndex++) {
+        const lane = r.lines === 1 ? 0.5 : lineIndex / (r.lines - 1);
         tracePath(ctx, r, t, lane, w, h, step);
         ctx.strokeStyle = base;
         ctx.stroke();
         ctx.strokeStyle = shine;
         ctx.stroke();
       }
-    }
+    });
 
     // Twinkling motes drifting along the main ribbon.
     const main = RIBBONS[0];
@@ -141,16 +189,63 @@ export function startBootWave(canvas: HTMLCanvasElement): () => void {
       if (a < 0.01) continue;
       const radius = m.size * dpr * 3;
       const glow = ctx.createRadialGradient(x, y, 0, x, y, radius);
-      glow.addColorStop(0, `rgba(235, 242, 255, ${a.toFixed(3)})`);
-      glow.addColorStop(0.35, `rgba(170, 200, 255, ${(a * 0.35).toFixed(3)})`);
-      glow.addColorStop(1, "rgba(170, 200, 255, 0)");
+      glow.addColorStop(0, rgba(colours.moteCore, a));
+      glow.addColorStop(0.35, rgba(colours.moteHalo, a * 0.35));
+      glow.addColorStop(1, rgba(colours.moteHalo, 0));
       ctx.fillStyle = glow;
       ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2);
     }
+  };
 
+  const clock = (now: number) => (now - start) / 1000 + offset;
+
+  const frame = (now: number) => {
+    if (stopped) return;
+    if (!start) start = now;
+    const t = clock(now);
+    // After the intro the wave moves slowly, so 30 frames a second is enough.
+    if (t < SETTLED_TIME || now - lastDrawn >= SETTLED_FRAME_MS - 1) {
+      lastDrawn = now;
+      draw(t);
+    }
     raf = requestAnimationFrame(frame);
   };
 
-  raf = requestAnimationFrame(frame);
-  return () => cancelAnimationFrame(raf);
+  const redrawStill = () => {
+    // A still frame keeps a fixed moment of the wave and redraws only when needed.
+    draw(SETTLED_TIME + 2.4);
+  };
+
+  const onResize = () => {
+    if (still) redrawStill();
+  };
+
+  if (still) {
+    redrawStill();
+    window.addEventListener("resize", onResize);
+  } else {
+    raf = requestAnimationFrame(frame);
+  }
+
+  return {
+    stop() {
+      stopped = true;
+      cancelAnimationFrame(raf);
+      window.removeEventListener("resize", onResize);
+    },
+    setPalette(palette: WakePalette) {
+      const next = coloursOf(palette);
+      if (JSON.stringify(next) === JSON.stringify(to)) return;
+      if (still) {
+        from = to = next;
+        redrawStill();
+        return;
+      }
+      const t = start ? clock(performance.now()) : offset;
+      const k = clamp01((t - blendStart) / PALETTE_BLEND_S);
+      from = k >= 1 ? to : blend(from, to, smooth(k));
+      to = next;
+      blendStart = t;
+    },
+  };
 }

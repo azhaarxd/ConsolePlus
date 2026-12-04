@@ -42,7 +42,7 @@ pub async fn watch_mounts(app: AppHandle) {
             continue;
         }
         if let Err(error) = monitor(&app, &state, &mut active, &mut scanned).await {
-            eprintln!("PlayDeck: udisks2: {error}");
+            eprintln!("Console+: udisks2: {error}");
             tokio::select! {
                 _ = active.changed() => (),
                 _ = tokio::time::sleep(std::time::Duration::from_secs(20)) => (),
@@ -109,7 +109,7 @@ async fn monitor(
                     }
                 }
                 Ok(_) => (),
-                Err(error) => eprintln!("PlayDeck: scanning {}: {error}", path.display()),
+                Err(error) => eprintln!("Console+: scanning {}: {error}", path.display()),
             }
         }
         tokio::select! {
@@ -216,7 +216,7 @@ pub async fn game_drive(state: State<'_, AppState>, id: String) -> Result<Option
             Ok(true) => connected = is_mount_point(&mount_point).await,
             Ok(false) => (),
             Err(error) => {
-                eprintln!("PlayDeck: mounting {label}: {error}");
+                eprintln!("Console+: mounting {label}: {error}");
                 if let Ok(mut failed) = MOUNT_FAILED_AT.lock() {
                     *failed = Some(Instant::now());
                 }

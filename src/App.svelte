@@ -4,10 +4,10 @@
   import { IS_MOCK, set_cursor_hidden } from "./lib/api";
   import { paintSystemWall } from "./lib/graphics/systemLight";
   import { controllerState, initInputSystem } from "./lib/input.svelte";
-  import { PS5_HOME_AMBIENT_URL, setAudioSuspended, setBgmTrack } from "./lib/sound";
+  import { HOME_AMBIENT_URL, setAudioSuspended, setBgmTrack } from "./lib/sound";
   import { deck } from "./lib/state/deck.svelte";
 
-  import LoginBackdrop from "./lib/components/boot/LoginBackdrop.svelte";
+  import SystemBackdrop from "./lib/components/boot/SystemBackdrop.svelte";
   import ExploreStory from "./lib/components/home/ExploreStory.svelte";
   import BootIntro from "./lib/components/boot/BootIntro.svelte";
   import LaunchStatus from "./lib/components/boot/LaunchStatus.svelte";
@@ -124,7 +124,7 @@
 
     if (stage === "profile") {
       settledGameMusic = null;
-      setBgmTrack(PS5_HOME_AMBIENT_URL, {
+      setBgmTrack(HOME_AMBIENT_URL, {
         isGameTheme: false,
         ducked: false,
         forceSilence: false,
@@ -139,7 +139,7 @@
       !gameMusic
     ) {
       settledGameMusic = null;
-      setBgmTrack(PS5_HOME_AMBIENT_URL, {
+      setBgmTrack(HOME_AMBIENT_URL, {
         isGameTheme: false,
         ducked,
         forceSilence: false,
@@ -156,7 +156,7 @@
       return;
     }
 
-    setBgmTrack(PS5_HOME_AMBIENT_URL, {
+    setBgmTrack(HOME_AMBIENT_URL, {
       isGameTheme: false,
       ducked,
       forceSilence: false,
@@ -185,7 +185,7 @@
   style="--screen-scale: {screenScale}"
 >
 {#if deck.windowRevealed && !deck.suspendedForGame && !isTransparentGameOverlay && (deck.stage !== "main" || deck.homeIntroPhase === "pre")}
-  <LoginBackdrop {effects} />
+  <SystemBackdrop {effects} />
 {/if}
 {#if deck.suspendedForGame}
   <RunningSuspend />

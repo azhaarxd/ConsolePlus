@@ -24,11 +24,11 @@ use tauri::{AppHandle, Manager};
 pub fn run(app: AppHandle) {
     let ps_app = app.clone();
     let _ = std::thread::Builder::new()
-        .name("playdeck-ps-btn".into())
+        .name("consoleplus-ps-btn".into())
         .spawn(move || run_ps_button_monitor(ps_app));
 
     if let Err(error) = input_loop(&app) {
-        eprintln!("PlayDeck: SDL controller support: {error}");
+        eprintln!("Console+: SDL controller support: {error}");
     }
 }
 
@@ -130,7 +130,7 @@ fn input_loop(app: &AppHandle) -> Result<(), String> {
                 Event::ControllerButtonDown { which, button, .. }
                 | Event::ControllerButtonUp { which, button, .. } => {
                     // Guide / PS button is handled authoritatively by `run_ps_button_monitor` via evdev BTN_MODE
-                    // so it works identically whether PlayDeck is hidden, open, or overlaying a game without double-firing.
+                    // so it works identically whether Console+ is hidden, open, or overlaying a game without double-firing.
                     if button == Button::Guide {
                         continue;
                     }

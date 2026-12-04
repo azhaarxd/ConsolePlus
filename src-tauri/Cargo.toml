@@ -1,12 +1,12 @@
 [package]
-name = "playdeck"
+name = "consoleplus"
 version = "0.1.0"
-description = "PlayDeck console-style game launcher"
-authors = ["PlayDeck"]
+description = "Console+: a console-style desktop environment and game launcher"
+authors = ["Console+ contributors"]
 edition = "2021"
 
 [lib]
-name = "playdeck_lib"
+name = "consoleplus_lib"
 crate-type = ["rlib"]
 
 [build-dependencies]

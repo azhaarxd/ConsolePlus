@@ -186,7 +186,7 @@
                 <span class="poster-fallback">{g.title.slice(0, 2).toUpperCase()}</span>
               {/if}
               <span class="platform-tag">
-                {g.title.toLowerCase().includes("god of war iii") ? "PS4" : "PS5"}
+                {g.title.toLowerCase().includes("god of war iii") ? "PS4" : "PC"}
               </span>
               {#if deck.isGamePinned(g.id)}
                 <span class="pinned-dot" title="Kept in Home">★</span>

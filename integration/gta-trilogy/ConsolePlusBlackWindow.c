@@ -1,4 +1,4 @@
-// PlayDeckBlackWindow.asi: gives GTA III and Vice City a black window background.
+// ConsolePlusBlackWindow.asi: gives GTA III and Vice City a black window background.
 //
 // Both games register their main window class with no background brush. Under Wine
 // that window shows white from the moment it opens until the game draws its first
@@ -11,9 +11,9 @@
 // Build (no CRT):
 //   llvm-dlltool -m i386 -d kernel32.def -l kernel32.lib -k
 //   llvm-dlltool -m i386 -d gdi32.def -l gdi32.lib -k
-//   clang --target=i686-pc-windows-msvc -O2 -fno-builtin -ffreestanding -c PlayDeckBlackWindow.c
-//   lld-link /dll /nodefaultlib /entry:DllMain /safeseh:no /out:PlayDeckBlackWindow.asi \
-//     PlayDeckBlackWindow.o kernel32.lib gdi32.lib
+//   clang --target=i686-pc-windows-msvc -O2 -fno-builtin -ffreestanding -c ConsolePlusBlackWindow.c
+//   lld-link /dll /nodefaultlib /entry:DllMain /safeseh:no /out:ConsolePlusBlackWindow.asi \
+//     ConsolePlusBlackWindow.o kernel32.lib gdi32.lib
 
 typedef int BOOL;
 typedef unsigned long DWORD;

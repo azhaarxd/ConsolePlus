@@ -34,7 +34,7 @@ pub async fn list(data_home: &Path) -> Result<Vec<ImportGame>> {
         }
         match storage::blocking(move || read_db(path, index == 1)).await {
             Ok(items) => return Ok(items),
-            Err(error) => eprintln!("PlayDeck: reading Lutris database: {error}"),
+            Err(error) => eprintln!("Console+: reading Lutris database: {error}"),
         }
     }
     let mut command = Command::new("lutris");

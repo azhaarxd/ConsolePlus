@@ -78,7 +78,7 @@ pub async fn launch_game(app: &AppHandle, id: String, keyboard: bool) -> Result<
         .run(move |db| Ok(storage::game(db, &game_id)?.0))
         .await?;
     let session = Uuid::new_v4().simple().to_string();
-    let unit = format!("playdeck-game-{session}.service");
+    let unit = format!("consoleplus-game-{session}.service");
     let mut command = game_command(&state, &game, &unit).await?;
     let started_at = Utc::now();
     let tracking = RunningSession {
@@ -123,22 +123,32 @@ fn recovery_file() -> Option<PathBuf> {
         PathBuf::from(std::env::var_os("XDG_RUNTIME_DIR")?)
             .join("hypr")
             .join(signature)
-            .join("playdeck-game.json"),
+            .join("consoleplus-game.json"),
     )
 }
 
 pub(crate) async fn recover_game(app: &AppHandle) -> bool {
-    let Some(path) = recovery_file() else {
+    let Some(current) = recovery_file() else {
         return false;
     };
-    let Ok(raw) = tokio::fs::read(&path).await else {
-        return false;
+    // A game started before the rename was journaled under the former name (PlayDeck).
+    let legacy = current.with_file_name("playdeck-game.json");
+    let (path, raw) = match tokio::fs::read(&current).await {
+        Ok(raw) => (current, raw),
+        Err(_) => match tokio::fs::read(&legacy).await {
+            Ok(raw) => (legacy, raw),
+            Err(_) => return false,
+        },
     };
     let Ok(tracking) = serde_json::from_slice::<RunningSession>(&raw) else {
         return false;
     };
     if Uuid::parse_str(&tracking.session).is_err()
-        || tracking.unit != format!("playdeck-game-{}.service", tracking.session)
+        || ![
+            format!("consoleplus-game-{}.service", tracking.session),
+            format!("playdeck-game-{}.service", tracking.session),
+        ]
+        .contains(&tracking.unit)
     {
         return false;
     }
@@ -235,7 +245,7 @@ fn monitor_game(app: AppHandle, tracking: RunningSession, recovered: bool) {
                         },
                     );
                     if let Err(error) = crate::hide_window(&app, &state) {
-                        eprintln!("PlayDeck: hiding launcher: {error}");
+                        eprintln!("Console+: hiding launcher: {error}");
                     }
                     if let Some(address) = address {
                         focus_game_window(&address).await;
@@ -267,7 +277,7 @@ fn monitor_game(app: AppHandle, tracking: RunningSession, recovered: bool) {
             {
                 Ok(minutes) => minutes,
                 Err(error) => {
-                    eprintln!("PlayDeck: recording playtime: {error}");
+                    eprintln!("Console+: recording playtime: {error}");
                     0
                 }
             };
@@ -280,7 +290,7 @@ fn monitor_game(app: AppHandle, tracking: RunningSession, recovered: bool) {
                 },
             );
             if let Err(error) = crate::show_window(&app, &state, true).await {
-                eprintln!("PlayDeck: restoring window after game: {error}");
+                eprintln!("Console+: restoring window after game: {error}");
             }
         } else {
             crate::emit(&app, "game:launch-ended", LaunchEnded { id, closed });
@@ -327,7 +337,7 @@ async fn wait_for_game_window(unit: &str) -> String {
 
 pub(crate) async fn focus_game_window(address: &str) {
     if let Err(error) = crate::compositor::focus_client(address).await {
-        eprintln!("PlayDeck: focusing game: {error}");
+        eprintln!("Console+: focusing game: {error}");
     }
 }
 
@@ -640,7 +650,7 @@ pub async fn media_apps(config_home: &Path) -> Result<Vec<MediaApp>> {
             icon: Some("/mock-art/media-youtube.svg".into()),
         },
     ];
-    let file = config_home.join("playdeck/media-apps.json");
+    let file = config_home.join("consoleplus/media-apps.json");
     match tokio::fs::read(&file).await {
         Ok(json) => {
             let configured: Vec<MediaApp> = serde_json::from_slice(&json).map_err(|error| {

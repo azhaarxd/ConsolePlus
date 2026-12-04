@@ -211,7 +211,7 @@
           <div class="card-shade"></div>
           <div class="card-content">
             <span class="card-meta">Media & Artwork</span>
-            <strong class="card-caption">Refresh Official PS5 Artwork</strong>
+            <strong class="card-caption">Refresh Official Artwork</strong>
           </div>
         </div>
       </button>

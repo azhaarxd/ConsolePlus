@@ -1,0 +1,10 @@
+[SddmGreeterTheme]
+Name=Console+ Startup
+Description=Choose a desktop or Console+ session before signing in
+Type=sddm-theme
+Version=1.0
+MainScript=Main.qml
+ConfigFile=theme.conf
+Theme-Id=consoleplus-startup
+Theme-API=2.0
+QtVersion=6

@@ -2,7 +2,7 @@
   import { onMount } from "svelte";
   import { deck } from "../../state/deck.svelte";
   import { playBootChime, playSelect, unlockAudio } from "../../sound";
-  import { PS_LOGO, PS_LOGO_HEIGHT, PS_LOGO_WIDTH } from "../../graphics/psLogo";
+  import BrandMark from "../common/BrandMark.svelte";
   import WaveIntro from "./WaveIntro.svelte";
 
   // With full effects, launch plays the wave intro, which dissolves into the wake
@@ -55,13 +55,13 @@
       event.preventDefault();
       wake();
     };
-    window.addEventListener("playdeck:boot-advance", advance);
+    window.addEventListener("consoleplus:boot-advance", advance);
     return () => {
       clearTimeout(wakeTimer);
       clearTimeout(guardTimer);
       clearTimeout(introTimer);
       clearTimeout(introEndTimer);
-      window.removeEventListener("playdeck:boot-advance", advance);
+      window.removeEventListener("consoleplus:boot-advance", advance);
     };
   });
 </script>
@@ -83,14 +83,15 @@
     {/if}
 
     <!-- Wake medallion and prompt -->
-    <div class="wake-prompt-stage">
+    <!-- Hidden while the intro plays over the shared backdrop; fades in as the intro dissolves. -->
+    <div class="wake-prompt-stage" class:is-waiting={deck.effectsMode === "full" && !introDissolving && !introDone}>
       <span class="wake-copy">Press the PS button on your controller.</span>
       <span class="signal" aria-hidden="true">
         <span class="halo"></span>
         <span class="ripple first"></span>
         <span class="ripple second"></span>
         <span class="medallion">
-          <svg viewBox="0 0 {PS_LOGO_WIDTH} {PS_LOGO_HEIGHT}" width="46" height="36"><path d={PS_LOGO} fill="currentColor" /></svg>
+          <BrandMark size={46} />
         </span>
       </span>
     </div>
@@ -157,6 +158,11 @@
     position: absolute;
     inset: 0;
     pointer-events: none;
+    transition: opacity 900ms cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  .wake-prompt-stage.is-waiting {
+    opacity: 0;
   }
 
   .wake-copy {

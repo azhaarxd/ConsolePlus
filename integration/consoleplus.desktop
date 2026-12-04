@@ -1,10 +1,10 @@
 [Desktop Entry]
 Type=Application
-Name=PlayDeck
+Name=Console+
 Comment=Fullscreen game launcher
-Exec=playdeck --toggle
-Icon=playdeck
+Exec=consoleplus --toggle
+Icon=consoleplus
 Terminal=false
 StartupNotify=true
-StartupWMClass=playdeck
+StartupWMClass=consoleplus
 Categories=Game;

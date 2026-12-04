@@ -310,8 +310,8 @@
         stepBackToCategories();
       }
     };
-    window.addEventListener("playdeck:back", onBack);
-    return () => window.removeEventListener("playdeck:back", onBack);
+    window.addEventListener("consoleplus:back", onBack);
+    return () => window.removeEventListener("consoleplus:back", onBack);
   });
 </script>
 
@@ -446,7 +446,7 @@
             </span>
             <div class="profile-photo-copy">
               <strong>Profile Photo</strong>
-              <span>Choose an image from this device. It is saved only for this PlayDeck profile.</span>
+              <span>Choose an image from this device. It is saved only for this Console+ profile.</span>
             </div>
             <button
               class="ps-btn ps-focus"
@@ -590,7 +590,7 @@
           <div class="info-card">
             <div class="row-between">
               <span>Console Shell</span>
-              <strong>PlayDeck desktop shell</strong>
+              <strong>Console+ desktop shell</strong>
             </div>
             <div class="row-between">
               <span>Session Environment</span>
@@ -1052,7 +1052,7 @@
             }}
           >
             <div class="row-between">
-              <span>Start PlayDeck in Fullscreen</span>
+              <span>Start Console+ in Fullscreen</span>
               <strong>{deck.settings.startFullscreen ? "On" : "Off"}</strong>
             </div>
           </button>
@@ -1107,7 +1107,7 @@
           </button>
           <div class="theme-intro">
             <strong>Wake Screen Colours</strong>
-            <span>Choose the wave and particle palette shown when PlayDeck starts.</span>
+            <span>Choose the wave and particle palette shown when Console+ starts.</span>
           </div>
           <div class="theme-grid">
             {#each WAKE_THEMES as theme, idx (theme.id)}
@@ -1166,7 +1166,7 @@
           </button>
 
           <p class="desc">
-            Enter your SteamGridDB API key so PlayDeck can download and cache high-resolution square grids, hero wallpapers, and clear logos into <code>~/.cache/playdeck/art/</code>.
+            Enter your SteamGridDB API key so Console+ can download and cache high-resolution square grids, hero wallpapers, and clear logos into <code>~/.cache/consoleplus/art/</code>.
           </p>
 
           <div

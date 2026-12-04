@@ -7,12 +7,12 @@ if [ "$(id -u)" -ne 0 ]; then
 fi
 
 source_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
-theme_dir=/usr/share/sddm/themes/playdeck-startup
-config_file=/etc/sddm.conf.d/zz-playdeck-startup.conf
+theme_dir=/usr/share/sddm/themes/consoleplus-startup
+config_file=/etc/sddm.conf.d/zz-consoleplus-startup.conf
 
 case "${1:-install}" in
     install)
-        for file in /usr/bin/sddm-greeter-qt6 /usr/share/wayland-sessions/playdeck.desktop /usr/share/wayland-sessions/hyprland.desktop; do
+        for file in /usr/bin/sddm-greeter-qt6 /usr/share/wayland-sessions/consoleplus.desktop /usr/share/wayland-sessions/hyprland.desktop; do
             if [ ! -r "$file" ]; then
                 printf 'Required file is missing: %s\n' "$file" >&2
                 exit 1
@@ -20,9 +20,17 @@ case "${1:-install}" in
         done
         install -d -m 0755 "$theme_dir"
         for file in Main.qml Atmosphere.qml atmosphere.frag.qsb metadata.desktop theme.conf; do
-            install -m 0644 "$source_dir/playdeck-startup/$file" "$theme_dir/$file"
+            install -m 0644 "$source_dir/consoleplus-startup/$file" "$theme_dir/$file"
         done
-        install -m 0644 "$source_dir/zz-playdeck-startup.conf" "$config_file"
+        install -m 0644 "$source_dir/zz-consoleplus-startup.conf" "$config_file"
+        # Clean up the theme installed under the launcher's former name (PlayDeck).
+        rm -f -- /etc/sddm.conf.d/zz-playdeck-startup.conf
+        if [ -d /usr/share/sddm/themes/playdeck-startup ]; then
+            rm -f -- /usr/share/sddm/themes/playdeck-startup/Main.qml /usr/share/sddm/themes/playdeck-startup/Atmosphere.qml \
+                /usr/share/sddm/themes/playdeck-startup/atmosphere.frag.qsb /usr/share/sddm/themes/playdeck-startup/metadata.desktop \
+                /usr/share/sddm/themes/playdeck-startup/theme.conf
+            rmdir --ignore-fail-on-non-empty /usr/share/sddm/themes/playdeck-startup
+        fi
         printf '%s\n' 'Startup chooser installed. It will appear the next time SDDM starts.'
         ;;
     remove)

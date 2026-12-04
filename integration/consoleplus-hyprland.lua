@@ -1,7 +1,7 @@
 -- Hyprland 0.55+ Lua configuration.
 hl.window_rule({
-    name = "playdeck",
-    match = { class = "^playdeck$" },
+    name = "consoleplus",
+    match = { class = "^consoleplus$" },
     float = true,
     move = { 0, 0 },
     size = { "(monitor_w)", "(monitor_h)" },
@@ -19,9 +19,9 @@ hl.window_rule({
 })
 
 hl.on("hyprland.start", function ()
-    hl.exec_cmd("playdeck --background")
+    hl.exec_cmd("consoleplus --background")
 end)
 
 hl.unbind("SUPER + P")
-hl.bind("SUPER + P", hl.dsp.exec_cmd("playdeck --toggle"),
-    { description = "Toggle PlayDeck" })
+hl.bind("SUPER + P", hl.dsp.exec_cmd("consoleplus --toggle"),
+    { description = "Toggle Console+" })

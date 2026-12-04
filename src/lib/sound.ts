@@ -16,18 +16,18 @@ type SfxKey =
   | "boot";
 
 const SFX_PATHS: Record<SfxKey, string> = {
-  nav: "/sfx/ps5/nav.wav",
-  select: "/sfx/ps5/select.wav",
-  back: "/sfx/ps5/back.wav",
-  tab: "/sfx/ps5/tab.wav",
-  ccOpen: "/sfx/ps5/cc-open.wav",
-  ccClose: "/sfx/ps5/cc-close.wav",
-  notify: "/sfx/ps5/notify.mp3",
-  launch: "/sfx/ps5/launch.wav",
-  boot: "/sfx/ps5/boot.mp3",
+  nav: "/sfx/default/nav.wav",
+  select: "/sfx/default/select.wav",
+  back: "/sfx/default/back.wav",
+  tab: "/sfx/default/tab.wav",
+  ccOpen: "/sfx/default/cc-open.wav",
+  ccClose: "/sfx/default/cc-close.wav",
+  notify: "/sfx/default/notify.mp3",
+  launch: "/sfx/default/launch.wav",
+  boot: "/sfx/default/boot.mp3",
 };
 
-export const PS5_HOME_AMBIENT_URL = "/sfx/ps5/home-ambient.mp3";
+export const HOME_AMBIENT_URL = "/sfx/default/home-ambient.mp3";
 
 let ctx: AudioContext | null = null;
 let masterGain: GainNode | null = null;

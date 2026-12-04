@@ -1,0 +1,6 @@
+[Desktop Entry]
+Name=Console+
+Comment=Start the dedicated Console+ session
+Exec=/usr/share/consoleplus/start-session
+TryExec=/usr/share/consoleplus/start-session
+Type=Application

@@ -33,7 +33,7 @@ impl StoreService {
     pub fn new(cache_dir: PathBuf, wishlist_path: PathBuf) -> Result<Self> {
         let client = reqwest::Client::builder()
             .timeout(Duration::from_secs(12))
-            .user_agent("PlayDeck/0.1")
+            .user_agent("ConsolePlus/0.1")
             .build()
             .map_err(|error| DeckError::new("storeNetwork", error.to_string()))?;
         Ok(Self {
@@ -194,7 +194,7 @@ impl StoreService {
             data: data.clone(),
         };
         if let Err(error) = write_cache(&self.cache_dir, &cache_path, &entry).await {
-            eprintln!("PlayDeck: storing game catalog cache: {error}");
+            eprintln!("Console+: storing game catalog cache: {error}");
         }
         Ok(data)
     }
@@ -302,7 +302,7 @@ async fn read_cache(path: &Path) -> Option<CachedResponse> {
     match serde_json::from_slice(&bytes) {
         Ok(entry) => Some(entry),
         Err(error) => {
-            eprintln!("PlayDeck: invalid game catalog cache: {error}");
+            eprintln!("Console+: invalid game catalog cache: {error}");
             None
         }
     }

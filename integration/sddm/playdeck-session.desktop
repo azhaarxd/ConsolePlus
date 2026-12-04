@@ -1,6 +1,0 @@
-[Desktop Entry]
-Name=PlayDeck
-Comment=Start the dedicated PlayDeck session
-Exec=/usr/share/playdeck/start-session
-TryExec=/usr/share/playdeck/start-session
-Type=Application

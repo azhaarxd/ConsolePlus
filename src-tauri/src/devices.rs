@@ -448,7 +448,7 @@ pub async fn connect_network(
 }
 
 const BLUEZ: &str = "org.bluez";
-const AGENT_PATH: &str = "/org/playdeck/BluetoothAgent";
+const AGENT_PATH: &str = "/org/consoleplus/BluetoothAgent";
 const HID: &str = "00001124-0000-1000-8000-00805f9b34fb";
 const HOG: &str = "00001812-0000-1000-8000-00805f9b34fb";
 
@@ -771,7 +771,7 @@ pub async fn connect_bluetooth(
     {
         return Err(error("BlueZ returned an invalid controller address."));
     }
-    let config = state.config_home.join("playdeck");
+    let config = state.config_home.join("consoleplus");
     tokio::fs::create_dir_all(&config).await?;
     let temporary = config.join("controller-address.tmp");
     tokio::fs::write(&temporary, format!("{address}\n")).await?;

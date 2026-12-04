@@ -1,11 +1,11 @@
-# Task: rebuild the 3D drive scene in PlayDeck with high-quality, accurate models
+# Task: rebuild the 3D drive scene in Console+ with high-quality, accurate models
 
 ## Context
 
-PlayDeck (`/home/azhaar/PS5`) is a PS5-style fullscreen game launcher for Arch Linux + Hyprland, built with
+Console+ (`/home/azhaar/ConsolePlus`) is a PS5-style fullscreen game launcher for Arch Linux + Hyprland, built with
 Svelte 5 + TypeScript + Vite on a Tauri v2 (Rust) backend. Three.js r187 is a dependency.
 
-Some games are installed on an external USB hard disk. When one of them is launched, PlayDeck shows a 3D scene
+Some games are installed on an external USB hard disk. When one of them is launched, Console+ shows a 3D scene
 of the user's **real devices**: their **laptop**, their **2.5" hard disk inside a clear USB case**, and the **USB
 cable** between them. The current models are simple boxes and look low quality. Rebuild them so they look like
 premium product renders of the user's actual devices (Apple/Sony product-shot quality), while keeping the scene's

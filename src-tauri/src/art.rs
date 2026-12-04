@@ -25,7 +25,7 @@ impl Artwork {
         let client = reqwest::Client::builder()
             .timeout(Duration::from_secs(15))
             .redirect(reqwest::redirect::Policy::none())
-            .user_agent("PlayDeck/0.1")
+            .user_agent("ConsolePlus/0.1")
             .build()
             .map_err(http_error)?;
         Ok(Self {

@@ -57,7 +57,7 @@ Item {
         if (choosing || signingIn || !username || !password.length)
             return;
 
-        const target = consoleMode ? "playdeck.desktop" : desktopSession;
+        const target = consoleMode ? "consoleplus.desktop" : desktopSession;
         let sessionIndex = -1;
         for (let i = 0; i < sessions.count; i++) {
             const entry = sessions.itemAt(i) as SessionEntry;
@@ -68,7 +68,7 @@ Item {
         }
         if (sessionIndex < 0) {
             password.clear();
-            message = consoleMode ? "PlayDeck is unavailable. Choose Desktop to sign in."
+            message = consoleMode ? "Console+ is unavailable. Choose Desktop to sign in."
                                   : "The desktop session is unavailable.";
             return;
         }
@@ -109,7 +109,7 @@ Item {
             Qt.callLater(() => password.forceActiveFocus(Qt.TabFocusReason));
         }
         function onLoginSucceeded() {
-            root.message = root.consoleMode ? "Opening PlayDeck…" : "Opening Desktop…";
+            root.message = root.consoleMode ? "Opening Console+…" : "Opening Desktop…";
         }
     }
 
@@ -136,8 +136,32 @@ Item {
             anchors.top: parent.top
             anchors.margins: root.gutter
 
+            // The Console+ mark (see src/lib/graphics/brandMark.ts).
+            Canvas {
+                Layout.preferredWidth: 30
+                Layout.preferredHeight: 30
+                Layout.rightMargin: 4
+                Accessible.ignored: true
+                onPaint: {
+                    const ctx = getContext("2d");
+                    ctx.reset();
+                    ctx.scale(width / 100, height / 100);
+                    ctx.strokeStyle = root.ink;
+                    ctx.lineCap = "round";
+                    ctx.lineWidth = 11;
+                    ctx.beginPath();
+                    ctx.arc(44, 50, 32, Math.PI / 4, 7 * Math.PI / 4, false);
+                    ctx.stroke();
+                    ctx.lineWidth = 9;
+                    ctx.beginPath();
+                    ctx.moveTo(76, 37); ctx.lineTo(76, 63);
+                    ctx.moveTo(63, 50); ctx.lineTo(89, 50);
+                    ctx.stroke();
+                }
+            }
+
             Text {
-                text: "PlayDeck"
+                text: "Console+"
                 color: root.ink
                 font.pixelSize: 23
                 font.weight: Font.DemiBold
@@ -213,8 +237,8 @@ Item {
 
                 Destination {
                     id: consoleChoice
-                    text: "PlayDeck"
-                    description: "Sign in to PlayDeck"
+                    text: "Console+"
+                    description: "Sign in to Console+"
                     consoleChoiceCard: true
                     Layout.fillWidth: true
                     Layout.minimumWidth: 0
@@ -247,7 +271,7 @@ Item {
                 Layout.fillWidth: true
                 Layout.minimumWidth: 220
                 Text {
-                    text: root.consoleMode ? "PlayDeck" : "Desktop"
+                    text: root.consoleMode ? "Console+" : "Desktop"
                     color: root.ink
                     font.pixelSize: 78
                     font.weight: Font.Medium
@@ -279,7 +303,7 @@ Item {
                     spacing: 16
 
                     Text {
-                        text: root.compact ? (root.consoleMode ? "Sign in to PlayDeck" : "Sign in to Desktop") : "Sign in"
+                        text: root.compact ? (root.consoleMode ? "Sign in to Console+" : "Sign in to Desktop") : "Sign in"
                         color: root.ink
                         font.pixelSize: 27
                         font.weight: Font.DemiBold

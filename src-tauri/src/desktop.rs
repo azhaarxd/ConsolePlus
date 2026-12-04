@@ -25,7 +25,7 @@ import json
 apps = {}
 for app in Gio.AppInfo.get_all():
     desktop_id = app.get_id()
-    if desktop_id and desktop_id.endswith(".desktop") and app.should_show() and desktop_id != "playdeck.desktop":
+    if desktop_id and desktop_id.endswith(".desktop") and app.should_show() and desktop_id != "consoleplus.desktop":
         apps[desktop_id] = {"id": desktop_id, "name": app.get_display_name()}
 print(json.dumps(sorted(apps.values(), key=lambda app: app["name"].casefold())))
 "#;
@@ -205,7 +205,7 @@ async fn write_preview(directory: &Path, change: &DisplayChange) -> Result<()> {
         return Err(error("Invalid display connector."));
     }
     let (w, h, hz) = mode_parts(&change.mode).ok_or_else(|| error("Invalid display mode."))?;
-    let confirmed = match tokio::fs::read_to_string(directory.join("playdeck-displays.lua")).await {
+    let confirmed = match tokio::fs::read_to_string(directory.join("consoleplus-displays.lua")).await {
         Ok(data) => data,
         Err(cause) if cause.kind() == std::io::ErrorKind::NotFound => String::new(),
         Err(cause) => return Err(cause.into()),
@@ -220,14 +220,14 @@ async fn write_preview(directory: &Path, change: &DisplayChange) -> Result<()> {
     rules.push_str(&format!(
         "{prefix} mode = \"{w}x{h}@{hz}\", position = \"{x}x{y}\", scale = {scale} }})\n"
     ));
-    let temporary = directory.join("playdeck-displays.tmp");
+    let temporary = directory.join("consoleplus-displays.tmp");
     tokio::fs::write(&temporary, rules).await?;
-    tokio::fs::rename(temporary, directory.join("playdeck-displays-preview.lua")).await?;
+    tokio::fs::rename(temporary, directory.join("consoleplus-displays-preview.lua")).await?;
     reload_displays().await
 }
 
 async fn clear_preview() -> Result<()> {
-    let preview = display_directory()?.join("playdeck-displays-preview.lua");
+    let preview = display_directory()?.join("consoleplus-displays-preview.lua");
     match tokio::fs::remove_file(preview).await {
         Ok(()) => reload_displays().await,
         Err(cause) if cause.kind() == std::io::ErrorKind::NotFound => Ok(()),
@@ -273,7 +273,7 @@ pub async fn preview_display(
     crate::ensure_unlocked(&state)?;
     if !crate::is_console_session() {
         return Err(error(
-            "Display changes are available in the dedicated PlayDeck session.",
+            "Display changes are available in the dedicated Console+ session.",
         ));
     }
     let mut session = state.display.lock().await;
@@ -346,8 +346,8 @@ pub async fn finish_display(
         verified(change).await?;
         let directory = display_directory()?;
         tokio::fs::rename(
-            directory.join("playdeck-displays-preview.lua"),
-            directory.join("playdeck-displays.lua"),
+            directory.join("consoleplus-displays-preview.lua"),
+            directory.join("consoleplus-displays.lua"),
         )
         .await?;
     } else {
