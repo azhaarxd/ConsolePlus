@@ -65,7 +65,15 @@ export type Settings = {
   textScale?: number;
   highContrast?: boolean;
   lightweight?: boolean;
+  /** MangoHud over games; per game where it differs. */
+  perfOverlay?: OverlayPreset;
+  perfOverlayGames?: Record<string, OverlayPreset>;
+  /** Control Center layout, in order; absent means the default. */
+  ccDock?: string[] | null;
+  ccCards?: string[] | null;
 };
+
+export type OverlayPreset = "off" | "fps" | "compact" | "full";
 
 export type ControllerFamily = "playstation" | "xbox" | "nintendo" | "generic";
 

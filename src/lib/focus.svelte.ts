@@ -20,6 +20,9 @@ export type FocusableOptions = {
   onSelect?: () => void;
   onLeft?: () => boolean | void;
   onRight?: () => boolean | void;
+  /** Return true to keep focus here (for controls that adjust vertically while editing). */
+  onUp?: () => boolean | void;
+  onDown?: () => boolean | void;
 };
 
 type RegisteredNode = FocusableOptions & {
@@ -271,6 +274,12 @@ class SpatialFocusManager {
     }
     if (dir === "right" && current.onRight) {
       if (current.onRight() === true) return true;
+    }
+    if (dir === "up" && current.onUp) {
+      if (current.onUp() === true) return true;
+    }
+    if (dir === "down" && current.onDown) {
+      if (current.onDown() === true) return true;
     }
 
     const isVertical = dir === "up" || dir === "down";

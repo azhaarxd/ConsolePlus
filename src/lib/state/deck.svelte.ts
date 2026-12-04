@@ -1288,7 +1288,9 @@ class ConsolePlusStore {
         | "integrations"
         | "controller"
         | "apps"
-        | "displays";
+        | "displays"
+        | "modes" | "bluetooth" | "notifications" | "input" | "defaults" | "power" | "datetime" | "storage"
+        | "accessibility";
       editGameId?: string | null;
       dockId?: string;
       focusId?: string;
@@ -1633,7 +1635,8 @@ class ConsolePlusStore {
     this.settings = next;
     this.applySettingsSideEffects(next);
     try {
-      await save_settings(next);
+      // A plain copy: nested lists and maps in Settings are reactive proxies here.
+      await save_settings($state.snapshot(next) as Settings);
       return true;
     } catch (error) {
       if (this.settings === next) {
@@ -1846,6 +1849,13 @@ class ConsolePlusStore {
     if (button === "cross") {
       focusManager.selectCurrent();
       return;
+    }
+
+    if (this.overlay === "control-center" && button === "options") {
+      // The Control Center customises itself unless a game's Close Game shortcut applies.
+      const ev = new CustomEvent("consoleplus:cc-options", { cancelable: true });
+      window.dispatchEvent(ev);
+      if (ev.defaultPrevented) return;
     }
 
     if (this.overlay === "control-center" && this.runningGameId && button === "options") {

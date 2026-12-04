@@ -96,9 +96,51 @@ async fn audio_devices(kind: &str) -> Result<Vec<AudioDevice>> {
     Ok(devices)
 }
 
+/// A device's PipeWire node name.
+async fn node_name(id: u32) -> Option<String> {
+    read("wpctl", &["inspect", &id.to_string()])
+        .await
+        .ok()?
+        .lines()
+        .find_map(|line| {
+            let value = line
+                .trim()
+                .trim_start_matches('*')
+                .trim()
+                .strip_prefix("node.name = ")?;
+            Some(value.trim_matches('"').to_owned())
+        })
+}
+
+/// Outputs without the equaliser's own sink. While the equaliser runs, the device it plays
+/// into is the one shown as selected.
+async fn outputs(config_home: &std::path::Path) -> Result<Vec<AudioDevice>> {
+    let mut outputs = audio_devices("sinks").await?;
+    let equalizer_selected = outputs
+        .iter()
+        .any(|device| device.selected && is_equalizer(&device.name));
+    outputs.retain(|device| !is_equalizer(&device.name));
+    if equalizer_selected {
+        if let Some(target) = crate::equalizer::active_target(config_home).await {
+            for device in &mut outputs {
+                device.selected = node_name(device.id).await.as_deref() == Some(target.as_str());
+            }
+        }
+    }
+    Ok(outputs)
+}
+
+fn is_equalizer(name: &str) -> bool {
+    name == crate::equalizer::SINK || name == "Console+ Equalizer"
+}
+
 #[tauri::command]
-pub async fn audio_state() -> Result<AudioState> {
-    let (outputs, inputs) = tokio::try_join!(audio_devices("sinks"), audio_devices("sources"))?;
+pub async fn audio_state(state: State<'_, AppState>) -> Result<AudioState> {
+    read_audio_state(&state.config_home).await
+}
+
+async fn read_audio_state(config_home: &std::path::Path) -> Result<AudioState> {
+    let (outputs, inputs) = tokio::try_join!(outputs(config_home), audio_devices("sources"))?;
     let mic_muted = if inputs.iter().any(|device| device.selected) {
         Some(
             read("wpctl", &["get-volume", "@DEFAULT_AUDIO_SOURCE@"])
@@ -127,9 +169,19 @@ pub async fn select_audio(state: State<'_, AppState>, id: u32, input: bool) -> R
     {
         return Err(error("That audio device is no longer available."));
     }
-    read("wpctl", &["set-default", &id.to_string()]).await?;
+    // With the equaliser on, the equaliser moves to the new output and stays the default.
+    let retargeted = if input {
+        false
+    } else if let Some(name) = node_name(id).await {
+        crate::equalizer::retarget(&state.config_home, &name).await?
+    } else {
+        false
+    };
+    if !retargeted {
+        read("wpctl", &["set-default", &id.to_string()]).await?;
+    }
     for _ in 0..10 {
-        let state = audio_state().await?;
+        let state = read_audio_state(&state.config_home).await?;
         let devices = if input { &state.inputs } else { &state.outputs };
         if devices
             .iter()
@@ -146,7 +198,11 @@ pub async fn select_audio(state: State<'_, AppState>, id: u32, input: bool) -> R
 pub async fn mute_microphone(state: State<'_, AppState>, muted: bool) -> Result<AudioState> {
     crate::ensure_unlocked(&state)?;
     let _guard = state.volume_write.lock().await;
-    if audio_state().await?.mic_muted.is_none() {
+    if read_audio_state(&state.config_home)
+        .await?
+        .mic_muted
+        .is_none()
+    {
         return Err(error("No default microphone is available."));
     }
     read(
@@ -158,7 +214,7 @@ pub async fn mute_microphone(state: State<'_, AppState>, muted: bool) -> Result<
         ],
     )
     .await?;
-    let state = audio_state().await?;
+    let state = read_audio_state(&state.config_home).await?;
     if state.mic_muted != Some(muted) {
         return Err(error("The microphone mute state could not be verified."));
     }
@@ -873,11 +929,198 @@ mod bluetooth_tests {
 
     #[test]
     fn sorts_devices_into_kinds() {
-        assert_eq!(bluetooth_kind(Some("input-gaming"), false, "Pad"), "controller");
-        assert_eq!(bluetooth_kind(Some("input-keyboard"), true, "DualSense Wireless Controller"), "controller");
-        assert_eq!(bluetooth_kind(Some("input-keyboard"), true, "MX Keys"), "keyboard");
-        assert_eq!(bluetooth_kind(Some("audio-headset"), false, "WH-1000XM4"), "audio");
+        assert_eq!(
+            bluetooth_kind(Some("input-gaming"), false, "Pad"),
+            "controller"
+        );
+        assert_eq!(
+            bluetooth_kind(
+                Some("input-keyboard"),
+                true,
+                "DualSense Wireless Controller"
+            ),
+            "controller"
+        );
+        assert_eq!(
+            bluetooth_kind(Some("input-keyboard"), true, "MX Keys"),
+            "keyboard"
+        );
+        assert_eq!(
+            bluetooth_kind(Some("audio-headset"), false, "WH-1000XM4"),
+            "audio"
+        );
         assert_eq!(bluetooth_kind(Some("phone"), false, "Pixel"), "phone");
         assert_eq!(bluetooth_kind(None, false, "Thing"), "other");
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Radios, for the Control Center: Wi-Fi on or off and disconnect, Bluetooth power.
+// ---------------------------------------------------------------------------
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Radios {
+    /// Absent without a Wi-Fi adapter NetworkManager manages.
+    wifi: Option<bool>,
+    /// The connected Wi-Fi network.
+    wifi_network: Option<String>,
+    /// Absent without a Bluetooth adapter.
+    bluetooth: Option<bool>,
+}
+
+/// The first Wi-Fi device and its state, from `nmcli -t -f DEVICE,TYPE,STATE,CONNECTION device`.
+fn wifi_device(devices: &str) -> Option<(&str, &str, &str)> {
+    devices.lines().find_map(|line| {
+        let mut fields = line.splitn(4, ':');
+        let (device, kind, state, connection) = (
+            fields.next()?,
+            fields.next()?,
+            fields.next()?,
+            fields.next().unwrap_or(""),
+        );
+        (kind == "wifi" && state != "unmanaged").then_some((device, state, connection))
+    })
+}
+
+async fn adapter_power(bus: &zbus::Connection) -> Option<(OwnedObjectPath, bool)> {
+    let manager = zbus::fdo::ObjectManagerProxy::builder(bus)
+        .destination(BLUEZ)
+        .ok()?
+        .path("/")
+        .ok()?
+        .build()
+        .await
+        .ok()?;
+    let objects = manager.get_managed_objects().await.ok()?;
+    let mut adapters = objects
+        .into_iter()
+        .filter_map(|(path, interfaces)| {
+            let powered = interfaces
+                .get("org.bluez.Adapter1")?
+                .get("Powered")
+                .and_then(|value| bool::try_from(value).ok())
+                .unwrap_or(false);
+            Some((path, powered))
+        })
+        .collect::<Vec<_>>();
+    adapters.sort_by(|a, b| a.0.as_str().cmp(b.0.as_str()));
+    adapters.into_iter().next()
+}
+
+#[tauri::command]
+pub async fn radios(state: State<'_, AppState>) -> Result<Radios> {
+    let devices = read(
+        "nmcli",
+        &["-t", "-f", "DEVICE,TYPE,STATE,CONNECTION", "device"],
+    )
+    .await
+    .unwrap_or_default();
+    let device = wifi_device(&devices);
+    let wifi = match device {
+        Some(_) => read("nmcli", &["radio", "wifi"])
+            .await
+            .ok()
+            .map(|radio| radio.trim() == "enabled"),
+        None => None,
+    };
+    let wifi_network = device
+        .filter(|(_, state, connection)| *state == "connected" && !connection.is_empty())
+        .map(|(_, _, connection)| connection.replace("\\:", ":"));
+    let bluetooth = match state.buses.system().await {
+        Ok(bus) => adapter_power(bus).await.map(|(_, powered)| powered),
+        Err(_) => None,
+    };
+    Ok(Radios {
+        wifi,
+        wifi_network,
+        bluetooth,
+    })
+}
+
+#[tauri::command]
+pub async fn set_wifi_radio(state: State<'_, AppState>, enabled: bool) -> Result<Radios> {
+    crate::ensure_unlocked(&state)?;
+    {
+        let _guard = state.network_write.lock().await;
+        read(
+            "nmcli",
+            &["radio", "wifi", if enabled { "on" } else { "off" }],
+        )
+        .await?;
+    }
+    radios(state).await
+}
+
+#[tauri::command]
+pub async fn disconnect_wifi(state: State<'_, AppState>) -> Result<Radios> {
+    crate::ensure_unlocked(&state)?;
+    {
+        let _guard = state.network_write.lock().await;
+        let devices = read(
+            "nmcli",
+            &["-t", "-f", "DEVICE,TYPE,STATE,CONNECTION", "device"],
+        )
+        .await?;
+        let Some((device, ..)) = wifi_device(&devices) else {
+            return Err(error("No Wi-Fi adapter is available."));
+        };
+        read("nmcli", &["device", "disconnect", device]).await?;
+    }
+    radios(state).await
+}
+
+#[tauri::command]
+pub async fn set_bluetooth_power(state: State<'_, AppState>, on: bool) -> Result<Radios> {
+    crate::ensure_unlocked(&state)?;
+    {
+        let _guard = state.bluetooth_write.lock().await;
+        let bus = state
+            .buses
+            .system()
+            .await
+            .map_err(|e| error(e.to_string()))?;
+        let (adapter, _) = adapter_power(bus)
+            .await
+            .ok_or_else(|| error("No Bluetooth adapter is available."))?;
+        Proxy::new(bus, BLUEZ, adapter, "org.freedesktop.DBus.Properties")
+            .await
+            .map_err(|e| error(e.to_string()))?
+            .call::<_, _, ()>(
+                "Set",
+                &(
+                    "org.bluez.Adapter1",
+                    "Powered",
+                    zbus::zvariant::Value::from(on),
+                ),
+            )
+            .await
+            .map_err(|e| {
+                if e.to_string().contains("Blocked") {
+                    error("Bluetooth is blocked by airplane mode or a hardware switch.")
+                } else {
+                    error(format!(
+                        "Bluetooth didn't turn {}: {e}",
+                        if on { "on" } else { "off" }
+                    ))
+                }
+            })?;
+    }
+    radios(state).await
+}
+
+#[cfg(test)]
+mod radio_tests {
+    use super::wifi_device;
+
+    #[test]
+    fn finds_the_wifi_device() {
+        let devices = "p2p-dev-wlan0:wifi-p2p:disconnected:\nwlan0:wifi:connected:Home\\: 5G\nlo:loopback:connected (externally):lo\n";
+        assert_eq!(
+            wifi_device(devices),
+            Some(("wlan0", "connected", "Home\\: 5G"))
+        );
+        assert_eq!(wifi_device("eth0:ethernet:connected:Wired\n"), None);
+        assert_eq!(wifi_device("wlan0:wifi:unmanaged:\n"), None);
     }
 }

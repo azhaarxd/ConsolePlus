@@ -13,6 +13,7 @@ import type {
   MediaControlAction,
   NewGameInput,
   NowPlaying,
+  OverlayPreset,
   BoxLayout,
   BoxesView,
   FrameRect,
@@ -990,4 +991,120 @@ export async function save_controller_mapping(guid: string, name: string, bindin
   console.info("[preview] layout", guid, name, bindings.map((b) => `${b.target}:${b.input}`).join(","));
   mockUnmapped = mockUnmapped.filter((pad) => pad.guid !== guid);
   emitMock("controller:unmapped", structuredClone(mockUnmapped));
+}
+
+// ---------------------------------------------------------------------------
+// M4: performance, equaliser, radios, external monitors
+// ---------------------------------------------------------------------------
+
+export interface GpuFigures {
+  kind: "intel" | "nvidia" | "amd" | "other";
+  name: string;
+  /** Runtime-suspended, so not asked. */
+  asleep: boolean;
+  busyPercent: number | null;
+  temp: number | null;
+  clockMhz: number | null;
+  memoryUsed: number | null;
+  memoryTotal: number | null;
+}
+export interface PerfSnapshot {
+  cpuPercent: number | null;
+  cpuTemp: number | null;
+  memoryUsed: number;
+  memoryTotal: number;
+  gpus: GpuFigures[];
+  game: { cpuPercent: number | null; memoryBytes: number | null } | null;
+}
+let mockPerfTick = 0;
+export function perf_snapshot(): Promise<PerfSnapshot> {
+  if (!IS_MOCK) return invoke("perf_snapshot");
+  mockPerfTick += 1;
+  const wave = (base: number, swing: number) => Math.round((base + Math.sin(mockPerfTick / 2) * swing) * 10) / 10;
+  return Promise.resolve({
+    cpuPercent: mockPerfTick === 1 ? null : wave(18, 6),
+    cpuTemp: wave(58, 3),
+    memoryUsed: 7.4 * GiB,
+    memoryTotal: 15.3 * GiB,
+    gpus: [
+      { kind: "nvidia", name: "NVIDIA GeForce RTX 4050 Laptop GPU", asleep: false, busyPercent: wave(41, 9), temp: wave(61, 2), clockMhz: 1605, memoryUsed: 1.9 * GiB, memoryTotal: 6 * GiB },
+      { kind: "intel", name: "Intel graphics", asleep: false, busyPercent: null, temp: null, clockMhz: 300, memoryUsed: null, memoryTotal: null },
+    ],
+    game: null,
+  });
+}
+let mockOverlayLive = false;
+export const perf_overlay_state = (): Promise<{ installed: boolean; live: boolean }> => IS_MOCK
+  ? Promise.resolve({ installed: true, live: mockOverlayLive }) : invoke("perf_overlay_state");
+export const set_perf_overlay_live = (preset: OverlayPreset): Promise<boolean> => IS_MOCK
+  ? Promise.resolve(mockOverlayLive) : invoke("set_perf_overlay_live", { preset });
+
+export type EqPreset = "flat" | "bass" | "vocal" | "treble" | "custom";
+export interface EqState {
+  available: boolean;
+  enabled: boolean;
+  running: boolean;
+  target: string | null;
+  preset: EqPreset;
+  gains: number[];
+  bands: number[];
+  easyEffects: boolean;
+}
+const EQ_PRESETS: Record<Exclude<EqPreset, "custom">, number[]> = {
+  flat: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+  bass: [6, 5, 4, 2, 0.5, 0, 0, 0, 0, 0],
+  vocal: [-2, -2, -1, 1, 3, 4, 3, 1, 0, -1],
+  treble: [0, 0, 0, 0, 0, 1, 2, 4, 5, 6],
+};
+const mockEq: EqState = {
+  available: true, enabled: false, running: false, target: "alsa_output.preview.speakers", preset: "flat",
+  gains: [...EQ_PRESETS.flat], bands: [32, 64, 125, 250, 500, 1000, 2000, 4000, 8000, 16000], easyEffects: true,
+};
+export const equalizer_state = (): Promise<EqState> => IS_MOCK
+  ? Promise.resolve(structuredClone(mockEq)) : invoke("equalizer_state");
+export async function set_equalizer(enabled: boolean): Promise<EqState> {
+  if (!IS_MOCK) return invoke("set_equalizer", { enabled });
+  Object.assign(mockEq, { enabled, running: enabled });
+  return equalizer_state();
+}
+export async function set_equalizer_preset(preset: EqPreset): Promise<EqState> {
+  if (!IS_MOCK) return invoke("set_equalizer_preset", { preset });
+  mockEq.preset = preset;
+  if (preset !== "custom") mockEq.gains = [...EQ_PRESETS[preset]];
+  return equalizer_state();
+}
+export async function set_equalizer_gains(gains: number[]): Promise<EqState> {
+  if (!IS_MOCK) return invoke("set_equalizer_gains", { gains });
+  Object.assign(mockEq, { preset: "custom", gains: gains.map((gain) => Math.max(-12, Math.min(12, gain))) });
+  return equalizer_state();
+}
+
+export interface Radios { wifi: boolean | null; wifiNetwork: string | null; bluetooth: boolean | null }
+const mockRadios: Radios = { wifi: true, wifiNetwork: "Studio Wi-Fi", bluetooth: true };
+export const radios = (): Promise<Radios> => IS_MOCK ? Promise.resolve({ ...mockRadios }) : invoke("radios");
+export async function set_wifi_radio(enabled: boolean): Promise<Radios> {
+  if (!IS_MOCK) return invoke("set_wifi_radio", { enabled });
+  Object.assign(mockRadios, { wifi: enabled, wifiNetwork: enabled ? mockRadios.wifiNetwork ?? "Studio Wi-Fi" : null });
+  return radios();
+}
+export async function disconnect_wifi(): Promise<Radios> {
+  if (!IS_MOCK) return invoke("disconnect_wifi");
+  mockRadios.wifiNetwork = null;
+  return radios();
+}
+export async function set_bluetooth_power(on: boolean): Promise<Radios> {
+  if (!IS_MOCK) return invoke("set_bluetooth_power", { on });
+  mockRadios.bluetooth = on;
+  return radios();
+}
+
+export interface ExternalDisplay { bus: number; name: string; percent: number | null }
+const mockMonitors: ExternalDisplay[] = [{ bus: 5, name: "DELL U2415", percent: 60 }];
+export const external_displays = (): Promise<ExternalDisplay[]> => IS_MOCK
+  ? new Promise((resolve) => setTimeout(() => resolve(structuredClone(mockMonitors)), 700))
+  : invoke("external_displays");
+export async function set_external_brightness(bus: number, percent: number): Promise<void> {
+  if (!IS_MOCK) return invoke("set_external_brightness", { bus, percent });
+  const display = mockMonitors.find((item) => item.bus === bus);
+  if (display) display.percent = percent;
 }

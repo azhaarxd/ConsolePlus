@@ -68,6 +68,23 @@ pub async fn light_state() -> LightState {
     }
 }
 
+/// External monitors whose brightness DDC/CI controls. Slow the first time (each bus is
+/// probed), so the display sheet asks for it separately.
+#[tauri::command]
+pub async fn external_displays() -> Vec<light::ExternalDisplay> {
+    light::external_displays().await
+}
+
+#[tauri::command]
+pub async fn set_external_brightness(
+    state: State<'_, AppState>,
+    bus: u32,
+    percent: u8,
+) -> Result<()> {
+    crate::ensure_unlocked(&state)?;
+    light::set_external_brightness(bus, percent).await
+}
+
 #[tauri::command]
 pub async fn set_brightness(state: State<'_, AppState>, percent: u8) -> Result<()> {
     crate::ensure_unlocked(&state)?;
