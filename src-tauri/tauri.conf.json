@@ -25,7 +25,7 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost 'self' asset: http://asset.localhost; img-src 'self' asset: http://asset.localhost consoleplus-icon: http://consoleplus-icon.localhost https: data:; media-src 'self' asset: http://asset.localhost https: data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; object-src 'none'; frame-src 'none'; base-uri 'none'",
+      "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost 'self' asset: http://asset.localhost consoleplus-theme: http://consoleplus-theme.localhost; img-src 'self' asset: http://asset.localhost consoleplus-icon: http://consoleplus-icon.localhost consoleplus-theme: http://consoleplus-theme.localhost https: data:; media-src 'self' asset: http://asset.localhost consoleplus-theme: http://consoleplus-theme.localhost https: data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self' consoleplus-theme: http://consoleplus-theme.localhost; object-src 'none'; frame-src consoleplus-theme: http://consoleplus-theme.localhost; base-uri 'none'",
       "devCsp": null,
       "assetProtocol": {
         "enable": true,

@@ -4,6 +4,7 @@
   import AchievementSettings from "./AchievementSettings.svelte";
   import LibrarySettings from "./LibrarySettings.svelte";
   import MediaSettings from "./MediaSettings.svelte";
+  import ThemesSettings from "./ThemesSettings.svelte";
   import SystemSettings, { type SystemPage } from "./SystemSettings.svelte";
   import DeviceSettings from "./DeviceSettings.svelte";
   import ControllerSettings from "./ControllerSettings.svelte";
@@ -120,7 +121,8 @@
     { id: "accessibility", title: "Accessibility" },
     { id: "input", title: "Keyboard, Mouse and Touchpad" },
     { id: "users", title: "Local Profiles" },
-    { id: "theme", title: "Theme" },
+    { id: "themes", title: "Themes and Plugins" },
+    { id: "theme", title: "Wake Screen Colours" },
     { id: "power", title: "Power and Battery" },
     { id: "datetime", title: "Date and Time" },
     { id: "storage", title: "Storage" },
@@ -138,6 +140,7 @@
   let controllerPage = $state<ControllerSettings>();
   let achievementPage = $state<AchievementSettings>();
   let libraryPage = $state<LibrarySettings>();
+  let themesPage = $state<ThemesSettings>();
 
   /** Pages drawn by SystemSettings. */
   const SYSTEM_PAGES: Partial<Record<Section, SystemPage>> = {
@@ -369,7 +372,7 @@
       if (deck.overlay !== "settings") return;
       if (activeSubpage !== null) {
         ev.preventDefault();
-        if (systemPage?.back() || controllerPage?.back() || libraryPage?.back() || achievementPage?.back()) return;
+        if (systemPage?.back() || controllerPage?.back() || libraryPage?.back() || achievementPage?.back() || themesPage?.back()) return;
         stepBackToCategories();
       }
     };
@@ -646,6 +649,13 @@
             id: "media-back", scope: "settings", zone: "settings-content", row: 0, col: 0, onSelect: stepBackToCategories,
           }}>‹ Categories</button>
           <MediaSettings startRow={1} />
+        </div>
+      {:else if activeSubpage === "themes"}
+        <div class="narrow-pane">
+          <button class="ps-btn ps-focus" style="--focus-radius: 999px" use:focusable={{
+            id: "themes-back", scope: "settings", zone: "settings-content", row: 0, col: 0, onSelect: stepBackToCategories,
+          }}>‹ Categories</button>
+          <ThemesSettings bind:this={themesPage} startRow={1} />
         </div>
       {:else if activeSubpage === "bluetooth"}
         <div class="narrow-pane">

@@ -1,0 +1,21 @@
+:root {
+  color-scheme: dark;
+  font-family: "Inter", system-ui, sans-serif;
+  color: #eafff7;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; }
+body { display: grid; grid-template-rows: auto 1fr auto; padding: 24px 96px 64px; gap: 24px; }
+.greeting { margin: 0; font-size: 22px; color: #a9d9c9; }
+.hero { position: relative; display: flex; align-items: flex-end; min-height: 0; border-radius: 24px; overflow: hidden; }
+.hero-art { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 400ms ease; mask-image: linear-gradient(90deg, #000 40%, transparent 95%); }
+.hero-art.shown { opacity: 0.55; }
+.hero-text { position: relative; padding: 40px; max-width: 900px; }
+h1 { margin: 0 0 8px; font-size: 64px; font-weight: 600; letter-spacing: -0.01em; text-shadow: 0 4px 30px #000a; }
+#meta { margin: 0; font-size: 22px; color: #bfe9da; }
+.hint { margin: 18px 0 0; font-size: 17px; color: #8fc4b3; }
+.shelf { display: flex; gap: 22px; margin: 0; padding: 12px 4px; list-style: none; overflow: hidden; scroll-behavior: smooth; }
+.card { flex: 0 0 auto; width: 188px; height: 188px; border-radius: 18px; background: #ffffff14 center / cover no-repeat; border: 2px solid transparent; transition: transform 160ms ease, border-color 160ms ease, box-shadow 160ms ease; display: grid; place-items: end start; padding: 12px; font-size: 15px; color: #d8fff2; overflow: hidden; }
+.card.has-art { color: transparent; }
+.card.selected { transform: scale(1.08); }
+body.focused .card.selected { border-color: #bff5e4; box-shadow: 0 0 0 4px #2fbf8f55, 0 12px 40px #2fbf8f44; }

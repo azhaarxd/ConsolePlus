@@ -109,6 +109,12 @@ export type Settings = {
   remoteMode?: boolean;
   /** The phone remote's web server. */
   phoneRemote?: boolean;
+  /** The installed theme in use, or none for the built-in look. */
+  theme?: string | null;
+  /** Plugins turned on. */
+  plugins?: string[];
+  /** Marketplace catalogs (index.json addresses). */
+  marketplaceCatalogs?: string[];
 };
 
 export type OverlayPreset = "off" | "fps" | "compact" | "full";

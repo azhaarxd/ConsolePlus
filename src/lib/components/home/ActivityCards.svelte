@@ -1,6 +1,8 @@
 <script lang="ts">
   import { focusable } from "../../focus.svelte";
   import { deck } from "../../state/deck.svelte";
+  import { themes } from "../../state/themes.svelte";
+  import PluginWidget from "../theme/PluginWidget.svelte";
   import { playSelect } from "../../sound";
   import ActionHints from "../common/ActionHints.svelte";
 
@@ -216,6 +218,15 @@
         </div>
       </button>
     </div>
+    {#if themes.widgets("home").length}
+      <!-- Plugin widgets for Home (Settings > Themes and Plugins), a row of their own. -->
+      <div class="cards-row plugin-row">
+        {#each themes.widgets("home") as item, index (item.key)}
+          <PluginWidget plugin={item.plugin} widget={item.widget} url={item.url}
+            focus={{ id: `activity-plugin-${index}`, scope: "main", zone: "home-activity", row: 1, col: index, onFocus: () => deck.setHubScrolled(true) }} />
+        {/each}
+      </div>
+    {/if}
   </section>
 {/if}
 
@@ -282,6 +293,10 @@
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 18px;
+  }
+
+  .plugin-row {
+    margin-top: 18px;
   }
 
   .ps-landscape-card {

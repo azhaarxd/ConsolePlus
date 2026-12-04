@@ -36,6 +36,9 @@
   import StoreFront from "./lib/components/overlays/StoreFront.svelte";
   import CloudHub from "./lib/components/overlays/CloudHub.svelte";
   import MediaLibrary from "./lib/components/media/MediaLibrary.svelte";
+  import ThemeScreen from "./lib/components/theme/ThemeScreen.svelte";
+  import { focusManager } from "./lib/focus.svelte";
+  import { themes } from "./lib/state/themes.svelte";
   import SettingsModal from "./lib/components/overlays/SettingsModal.svelte";
   import ToastStack from "./lib/components/overlays/ToastStack.svelte";
   import Statistics from "./lib/components/overlays/Statistics.svelte";
@@ -82,6 +85,8 @@
     deck.init().then((fn) => {
       cleanupDeck = fn;
     });
+    void themes.load();
+    const stopResetChord = themes.watchResetChord();
 
     initInputSystem((btn) => {
       deck.handleControllerButton(btn);
@@ -91,10 +96,20 @@
 
     return () => {
       stopPreferences();
+      stopResetChord();
       cleanupDeck?.();
       cleanupInput?.();
     };
   });
+
+  // The active theme's look (tokens, fonts, stylesheet, sounds).
+  $effect(() => {
+    void themes.apply(themes.active);
+  });
+  const ambientUrl = $derived(themes.ambient ?? HOME_AMBIENT_URL);
+  const homeScreen = $derived(themes.screenUrl("home"));
+  const mediaScreen = $derived(themes.screenUrl("media"));
+  const appsScreen = $derived(themes.screenUrl("apps"));
 
   $effect(() => {
     if (!controllerState.pressedButtons.ps || deck.stage !== "main") return;
@@ -135,7 +150,7 @@
 
     if (stage === "profile") {
       settledGameMusic = null;
-      setBgmTrack(HOME_AMBIENT_URL, {
+      setBgmTrack(ambientUrl, {
         isGameTheme: false,
         ducked: false,
         forceSilence: false,
@@ -150,7 +165,7 @@
       !gameMusic
     ) {
       settledGameMusic = null;
-      setBgmTrack(HOME_AMBIENT_URL, {
+      setBgmTrack(ambientUrl, {
         isGameTheme: false,
         ducked,
         forceSilence: false,
@@ -167,7 +182,7 @@
       return;
     }
 
-    setBgmTrack(HOME_AMBIENT_URL, {
+    setBgmTrack(ambientUrl, {
       isGameTheme: false,
       ducked,
       forceSilence: false,
@@ -226,10 +241,17 @@
             class:is-animated={deck.tabAnimTick > 0}
             style="--tab-slide-from: {deck.tabSlideDir * 48}px"
           >
-            {#if deck.activeTab === "games"}
+            {#if deck.activeTab === "games" && homeScreen}
+              <ThemeScreen screen="home" zone="home-tiles" url={homeScreen} />
+            {:else if deck.activeTab === "apps" && appsScreen}
+              <ThemeScreen screen="apps" zone="apps" url={appsScreen} />
+            {:else if deck.activeTab === "media" && mediaScreen}
+              <ThemeScreen screen="media" zone="media-tiles" url={mediaScreen} />
+            {:else if deck.activeTab === "games"}
               <main
                 class="games-scroll-stage"
                 class:is-hub-scrolled={deck.hubScrolled}
+                class:is-hub-deep={deck.hubScrolled && focusManager.focusedId?.startsWith("activity-plugin-")}
               >
                 <div class="first-fold">
                   <TileRow />
@@ -431,6 +453,11 @@
   /* Responsive vertical Game Hub dive into Activity Cards */
   .games-scroll-stage.is-hub-scrolled {
     transform: translate3d(0, -340px, 0);
+  }
+
+  /* Plugin widgets sit in a row under the activity cards (ActivityCards). */
+  .games-scroll-stage.is-hub-deep {
+    transform: translate3d(0, -600px, 0);
   }
 
   /* Keep activities one fold below Home at every display height. */

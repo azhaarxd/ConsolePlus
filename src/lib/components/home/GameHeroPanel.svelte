@@ -362,6 +362,8 @@
 
   .play-pill:global([data-focused="true"]) {
     background: rgb(var(--fg-rgb) / 0.24);
+    /* A glow in the colour of the game's art (HeroBackdrop sets --game-accent). */
+    box-shadow: 0 14px 34px rgb(var(--shade-rgb) / 0.48), 0 0 36px -6px var(--game-accent);
   }
 
   .play-pill.is-running {

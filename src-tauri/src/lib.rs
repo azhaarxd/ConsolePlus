@@ -32,6 +32,7 @@ mod storage;
 mod store;
 mod system;
 mod system_settings;
+mod themes;
 
 use art::Artwork;
 use model::{
@@ -475,6 +476,16 @@ async fn get_system_status(state: State<'_, AppState>) -> Result<SystemStatus> {
     Ok(system::status(&state).await)
 }
 
+/// Colours from a game's art (its cached hero or grid URL), for the background behind it.
+#[tauri::command]
+async fn art_palette(state: State<'_, AppState>, url: String) -> Result<Option<art::Palette>> {
+    let app_state = state.inner();
+    // Decoding a large image takes a moment: keep it off the async workers.
+    Ok(tokio::task::block_in_place(|| {
+        app_state.artwork.palette_for(&url)
+    }))
+}
+
 #[tauri::command]
 async fn set_volume(state: State<'_, AppState>, value: u8) -> Result<()> {
     ensure_unlocked(&state)?;
@@ -595,6 +606,7 @@ async fn save_settings(state: State<'_, AppState>, mut s: Settings) -> Result<()
     s.text_scale = s.text_scale.clamp(100, 150);
     s.normalize_control_center();
     s.normalize_library();
+    s.normalize_themes();
     s.steam_grid_db_key = s
         .steam_grid_db_key
         .map(|key| key.trim().to_owned())
@@ -1017,6 +1029,14 @@ pub fn run() {
         std::process::exit(1);
     });
     tauri::Builder::default()
+        // Theme and plugin files, for the app and their sandboxed frames (themes.rs).
+        .register_asynchronous_uri_scheme_protocol(themes::SCHEME, |context, request, responder| {
+            let data_home = context.app_handle().state::<AppState>().data_home.clone();
+            let path = request.uri().path().to_owned();
+            tauri::async_runtime::spawn_blocking(move || {
+                responder.respond(themes::respond(&data_home, &path));
+            });
+        })
         .register_uri_scheme_protocol("consoleplus-icon", |context, request| {
             let state = context.app_handle().state::<AppState>();
             desktop::icon_response(&state.app_icons, request.uri().path())
@@ -1239,6 +1259,13 @@ pub fn run() {
             remote::set_phone_remote,
             remote::start_remote_pairing,
             remote::remove_remote_device,
+            themes::packages,
+            themes::theme_style,
+            themes::marketplace,
+            themes::install_from_catalog,
+            themes::install_package_file,
+            themes::remove_package,
+            art_palette,
             polkit::polkit_cancel,
             system_settings::about_system,
             system_settings::storage_usage,

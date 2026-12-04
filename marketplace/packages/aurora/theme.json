@@ -1,0 +1,33 @@
+{
+  "consoleplusApi": 1,
+  "id": "aurora",
+  "name": "Aurora",
+  "version": "1.0.0",
+  "author": "Console+",
+  "description": "Northern-lights greens and teals, softer corners, a calmer select sound and its own Home screen. An example of everything a theme can do.",
+  "tokens": {
+    "--accent": "#2fbf8f",
+    "--accent-rgb": "47 191 143",
+    "--ps-blue": "#2fbf8f",
+    "--ps-cyan": "#6fe3d0",
+    "--focus-ring-color": "#bff5e4",
+    "--radius-md": "16px",
+    "--system-wall": "radial-gradient(ellipse at 20% 0%, #1d6b5c, transparent 50%), radial-gradient(#16263c, #070b14 90%)"
+  },
+  "sounds": {
+    "select": "sounds/select.wav"
+  },
+  "wallpapers": {
+    "media": "wallpaper.svg",
+    "apps": "wallpaper.svg"
+  },
+  "backdrop": {
+    "ribbons": ["#2fbf8f", "#5b7cfa"],
+    "highlight": "#c8fff0",
+    "base": ["#0b2a2a", "#0a1d2b", "#08121f", "#050910"]
+  },
+  "css": "theme.css",
+  "screens": {
+    "home": "home.html"
+  }
+}

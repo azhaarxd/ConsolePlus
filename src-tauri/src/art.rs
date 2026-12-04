@@ -409,3 +409,193 @@ struct Image {
     url: String,
     mime: Option<String>,
 }
+
+/// Colours taken from a game's art, for the background behind it (`--game-accent`).
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Palette {
+    /// The art's most vivid common colour, at a lightness that reads on a dark screen.
+    pub accent: String,
+    /// Its main colour, darkened for the glow.
+    pub base: String,
+    /// Nearly black, in the main colour's hue.
+    pub deep: String,
+}
+
+fn hsl(rgb: [f32; 3]) -> [f32; 3] {
+    let [r, g, b] = rgb;
+    let max = r.max(g).max(b);
+    let min = r.min(g).min(b);
+    let light = (max + min) / 2.0;
+    if max - min < 1e-4 {
+        return [0.0, 0.0, light];
+    }
+    let delta = max - min;
+    let sat = delta / (1.0 - (2.0 * light - 1.0).abs());
+    let hue = if max == r {
+        60.0 * ((g - b) / delta).rem_euclid(6.0)
+    } else if max == g {
+        60.0 * ((b - r) / delta + 2.0)
+    } else {
+        60.0 * ((r - g) / delta + 4.0)
+    };
+    [hue, sat.min(1.0), light]
+}
+
+fn hex([hue, sat, light]: [f32; 3]) -> String {
+    let chroma = (1.0 - (2.0 * light - 1.0).abs()) * sat;
+    let x = chroma * (1.0 - ((hue / 60.0).rem_euclid(2.0) - 1.0).abs());
+    let (r, g, b) = match (hue / 60.0) as u32 {
+        0 => (chroma, x, 0.0),
+        1 => (x, chroma, 0.0),
+        2 => (0.0, chroma, x),
+        3 => (0.0, x, chroma),
+        4 => (x, 0.0, chroma),
+        _ => (chroma, 0.0, x),
+    };
+    let m = light - chroma / 2.0;
+    let byte = |v: f32| ((v + m).clamp(0.0, 1.0) * 255.0).round() as u8;
+    format!("#{:02x}{:02x}{:02x}", byte(r), byte(g), byte(b))
+}
+
+/// Picks the palette from an image's colours, grouped into 4096 bins on a small copy.
+pub fn palette(bytes: &[u8]) -> Option<Palette> {
+    let small = image::load_from_memory(bytes)
+        .ok()?
+        .thumbnail(64, 64)
+        .to_rgb8();
+    let mut bins = std::collections::HashMap::<u16, (u32, [u32; 3])>::new();
+    for pixel in small.pixels() {
+        let [r, g, b] = pixel.0;
+        let key = (u16::from(r >> 4) << 8) | (u16::from(g >> 4) << 4) | u16::from(b >> 4);
+        let bin = bins.entry(key).or_default();
+        bin.0 += 1;
+        bin.1[0] += u32::from(r);
+        bin.1[1] += u32::from(g);
+        bin.1[2] += u32::from(b);
+    }
+    let colours: Vec<(u32, [f32; 3])> = bins
+        .values()
+        .map(|(count, sum)| {
+            let mean = sum.map(|channel| channel as f32 / *count as f32 / 255.0);
+            (*count, hsl(mean))
+        })
+        .collect();
+    let base = colours
+        .iter()
+        .filter(|(_, [_, _, light])| (0.08..0.85).contains(light))
+        .max_by_key(|(count, _)| *count)
+        .or_else(|| colours.iter().max_by_key(|(count, _)| *count))?
+        .1;
+    let accent = colours
+        .iter()
+        .filter(|(_, [_, sat, light])| *sat > 0.25 && (0.2..0.85).contains(light))
+        .max_by(|(a_count, a), (b_count, b)| {
+            // Vivid beats common: chroma counts more than area.
+            let score = |count: u32, [_, sat, light]: [f32; 3]| {
+                let chroma = (1.0 - (2.0 * light - 1.0).abs()) * sat;
+                (count as f32).sqrt() * chroma * chroma
+            };
+            score(*a_count, *a).total_cmp(&score(*b_count, *b))
+        })
+        .map(|(_, colour)| *colour)
+        .unwrap_or(base);
+    let [hue, sat, light] = accent;
+    let [base_hue, base_sat, _] = base;
+    Some(Palette {
+        accent: hex([hue, sat.clamp(0.35, 0.85), light.clamp(0.45, 0.62)]),
+        base: hex([base_hue, base_sat.min(0.6), 0.2]),
+        deep: hex([base_hue, (base_sat * 0.7).min(0.5), 0.07]),
+    })
+}
+
+/// Palettes by file, modified time and size.
+type PaletteCache = std::collections::HashMap<(PathBuf, u64, u64), Palette>;
+static PALETTES: std::sync::Mutex<Option<PaletteCache>> = std::sync::Mutex::new(None);
+
+impl Artwork {
+    /// The palette of a cached art file, given the URL the app shows it at. Only files in the
+    /// art folder are read; results are kept until the file changes.
+    pub fn palette_for(&self, url: &str) -> Option<Palette> {
+        let encoded = url
+            .strip_prefix("asset://localhost/")
+            .or_else(|| url.strip_prefix("http://asset.localhost/"))?;
+        let path = PathBuf::from(
+            percent_encoding::percent_decode_str(encoded)
+                .decode_utf8()
+                .ok()?
+                .as_ref(),
+        );
+        let real = path.canonicalize().ok()?;
+        if !real.starts_with(self.directory.canonicalize().ok()?) {
+            return None;
+        }
+        let meta = std::fs::metadata(&real).ok()?;
+        if meta.len() as usize > MAX_IMAGE_BYTES {
+            return None;
+        }
+        let modified = meta
+            .modified()
+            .ok()
+            .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+            .map_or(0, |since| since.as_secs());
+        let key = (real.clone(), modified, meta.len());
+        if let Some(found) = PALETTES
+            .lock()
+            .ok()?
+            .as_ref()
+            .and_then(|cache| cache.get(&key).cloned())
+        {
+            return Some(found);
+        }
+        let found = palette(&std::fs::read(&real).ok()?)?;
+        PALETTES
+            .lock()
+            .ok()?
+            .get_or_insert_with(Default::default)
+            .insert(key, found.clone());
+        Some(found)
+    }
+}
+
+#[cfg(test)]
+mod palette_tests {
+    use super::*;
+
+    #[test]
+    fn picks_colours_from_art() {
+        // Mostly dark blue, with a smaller vivid red area.
+        let mut image = image::RgbImage::from_pixel(80, 80, image::Rgb([20, 30, 90]));
+        for x in 0..30 {
+            for y in 0..30 {
+                image.put_pixel(x, y, image::Rgb([220, 40, 40]));
+            }
+        }
+        let mut png = Vec::new();
+        image::DynamicImage::ImageRgb8(image)
+            .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+            .unwrap();
+        let found = palette(&png).unwrap();
+        let channels = |hex: &str| {
+            (1..7)
+                .step_by(2)
+                .map(|i| u8::from_str_radix(&hex[i..i + 2], 16).unwrap())
+                .collect::<Vec<_>>()
+        };
+        let accent = channels(&found.accent);
+        assert!(
+            accent[0] > accent[1] && accent[0] > accent[2],
+            "accent {}",
+            found.accent
+        );
+        let base = channels(&found.base);
+        assert!(base[2] > base[0], "base {}", found.base);
+        assert!(
+            channels(&found.deep).iter().all(|c| *c < 40),
+            "deep {}",
+            found.deep
+        );
+        assert_eq!(hex(hsl([1.0, 0.5, 0.0])), "#ff8000");
+        assert!(palette(b"not an image").is_none());
+    }
+}

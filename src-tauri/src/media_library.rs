@@ -162,10 +162,8 @@ pub fn scan(root: &Path, extensions: &[&str], found: &mut Vec<PathBuf>) {
             let path = entry.path();
             match entry.file_type() {
                 Ok(kind) if kind.is_dir() => walk(&path, extensions, depth + 1, found),
-                Ok(kind) if kind.is_file() => {
-                    if extensions.contains(&extension(&path).as_str()) {
-                        found.push(path);
-                    }
+                Ok(kind) if kind.is_file() && extensions.contains(&extension(&path).as_str()) => {
+                    found.push(path)
                 }
                 _ => (),
             }
@@ -468,7 +466,7 @@ mod tests {
         let mount = home.join("drive");
         std::fs::create_dir_all(mount.join("Movies")).unwrap();
         std::fs::write(mount.join("Movies/Film_Night.mp4"), "").unwrap();
-        let roots = folders(home, &[mount.clone()]);
+        let roots = folders(home, std::slice::from_ref(&mount));
         assert_eq!(
             roots,
             [

@@ -47,7 +47,7 @@ prepare() {
   mkdir -p "$srcdir/$pkgname"
   tar -C "$project_root" \
     --exclude='.git' --exclude='node_modules' --exclude='dist' --exclude='target' --exclude='gen' \
-    -cf - src src-tauri public integration README.md index.html osk.html package.json package-lock.json \
+    -cf - src src-tauri public integration README.md index.html osk.html remote.html package.json package-lock.json \
     svelte.config.js tsconfig.json vite.config.ts | tar -xf - -C "$srcdir/$pkgname"
   cd "$srcdir/$pkgname"
   npm ci --no-audit --no-fund

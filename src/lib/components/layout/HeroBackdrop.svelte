@@ -1,7 +1,9 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import { exploreStories } from "../../explore";
+  import { art_palette, type ArtPalette } from "../../api";
   import { deck, type WelcomeWallpaper } from "../../state/deck.svelte";
+  import { themes } from "../../state/themes.svelte";
 
   let slotA = $state<string>("");
   let slotB = $state<string>("");
@@ -26,6 +28,49 @@
   }
 
   const ribbonItem = $derived(deck.activeRibbonItem);
+
+  // Colours from the focused game's art (art.rs), kept per image; --game-accent follows them.
+  const palettes = new Map<string, ArtPalette | null>();
+  let palette = $state<ArtPalette | null>(null);
+  const paletteSource = $derived(
+    deck.activeTab === "games" && ribbonItem.kind === "game"
+      ? (ribbonItem.game.art.hero ?? ribbonItem.game.art.grid ?? null)
+      : null
+  );
+  $effect(() => {
+    const url = paletteSource;
+    if (!url) {
+      palette = null;
+      return;
+    }
+    if (palettes.has(url)) {
+      palette = palettes.get(url) ?? null;
+      return;
+    }
+    let current = true;
+    // Wait for scrubbing to settle before decoding art.
+    const timer = setTimeout(() => {
+      void art_palette(url).then((found) => {
+        palettes.set(url, found);
+        if (current) palette = found;
+      }).catch(() => palettes.set(url, null));
+    }, 140);
+    return () => {
+      current = false;
+      clearTimeout(timer);
+    };
+  });
+  $effect(() => {
+    const root = document.documentElement.style;
+    if (palette) root.setProperty("--game-accent", palette.accent);
+    else root.removeProperty("--game-accent");
+  });
+
+  /** A theme's wallpaper for the screen shown, where there's no game art. */
+  const wallpaper = $derived.by(() => {
+    if (deck.activeTab === "games" && ribbonItem.kind !== "welcome" && ribbonItem.kind !== "library") return null;
+    return themes.wallpaper(deck.activeTab === "games" ? "home" : deck.activeTab);
+  });
 
   const targetHero = $derived.by(() => {
     if (deck.activeTab === "apps") return "";
@@ -67,6 +112,9 @@
       if (ribbonItem.kind === "library") {
         return "radial-gradient(ellipse 80% 60% at 74% 28%, rgba(36, 78, 148, 0.44) 0%, rgba(18, 24, 38, 0.48) 50%, #0a0c11 88%)";
       }
+    }
+    if (palette && deck.activeTab === "games") {
+      return `radial-gradient(ellipse 52% 44% at 80% 30%, ${palette.accent}38 0%, transparent 72%), radial-gradient(ellipse at 74% 40%, ${palette.base}d9 0%, ${palette.deep}b3 50%, #0b0d12 86%)`;
     }
     const hue = hashHue(
       deck.activeTab === "media"
@@ -142,6 +190,15 @@
       class="procedural-atmosphere"
       style="background: {atmosphericBg}"
     ></div>
+    {#if wallpaper}
+      {#key wallpaper.url}
+        {#if wallpaper.video}
+          <video class="theme-wallpaper" src={wallpaper.url} autoplay muted loop playsinline></video>
+        {:else}
+          <img class="theme-wallpaper" src={wallpaper.url} alt="" />
+        {/if}
+      {/key}
+    {/if}
 
     {#if deck.activeTab === "games" && ribbonItem.kind === "welcome" && deck.welcomeWallpaper === "shapes"}
       <!-- Subtle PlayStation Geometric Watermark when Shapes Theme is active -->
@@ -195,6 +252,19 @@
     inset: -38px;
     transition: transform 1350ms var(--ease-ps-expo);
     will-change: transform;
+  }
+
+  .theme-wallpaper {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    animation: wallpaperIn 420ms ease;
+  }
+
+  @keyframes wallpaperIn {
+    from { opacity: 0; }
   }
 
   .procedural-atmosphere {

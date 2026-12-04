@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#06101c"/>
+      <stop offset="1" stop-color="#0b1d2a"/>
+    </linearGradient>
+    <linearGradient id="band" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#2fbf8f" stop-opacity="0"/>
+      <stop offset="0.45" stop-color="#2fbf8f" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#5b7cfa" stop-opacity="0"/>
+    </linearGradient>
+    <filter id="soft"><feGaussianBlur stdDeviation="38"/></filter>
+  </defs>
+  <rect width="1920" height="1080" fill="url(#sky)"/>
+  <g filter="url(#soft)">
+    <path d="M-100 420 C 300 260, 700 520, 1100 330 S 1800 260, 2050 380 L 2050 470 C 1700 360, 1400 470, 1100 430 S 400 400, -100 520 Z" fill="url(#band)"/>
+    <path d="M-100 250 C 400 140, 800 330, 1250 210 S 1850 160, 2050 230 L 2050 280 C 1600 230, 1300 300, 1000 290 S 300 220, -100 320 Z" fill="url(#band)" opacity="0.6"/>
+  </g>
+</svg>

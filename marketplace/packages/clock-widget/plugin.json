@@ -1,0 +1,13 @@
+{
+  "consoleplusApi": 1,
+  "id": "clock-widget",
+  "name": "Clock",
+  "version": "1.0.0",
+  "author": "Console+",
+  "description": "A large clock with the date for Home and the Control Center. Select it to switch between 12 and 24 hours. An example plugin with no network access.",
+  "widgets": [
+    { "slot": "home", "entry": "clock.html", "title": "Clock" },
+    { "slot": "control-center", "entry": "clock.html", "title": "Clock" }
+  ],
+  "permissions": { "network": [] }
+}

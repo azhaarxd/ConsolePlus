@@ -2,6 +2,8 @@
   import { focusable } from "../../focus.svelte";
   import { deck } from "../../state/deck.svelte";
   import NowPlayingCard from "./NowPlayingCard.svelte";
+  import { themes } from "../../state/themes.svelte";
+  import PluginWidget from "../theme/PluginWidget.svelte";
 
   const selectedIndex = $derived(
     Math.max(
@@ -96,7 +98,11 @@
       </div>
 
       <div class="hero-right">
-        <NowPlayingCard scope="main" zone="media-controls" upZone="media-cta" />
+        {#each themes.widgets("media") as item, index (item.key)}
+          <PluginWidget plugin={item.plugin} widget={item.widget} url={item.url} variant="strip"
+            focus={{ id: `media-plugin-${index}`, scope: "main", zone: "media-plugins", row: index, col: 0, upZone: "media-tiles", downZone: "media-controls" }} />
+        {/each}
+        <NowPlayingCard scope="main" zone="media-controls" upZone={themes.widgets("media").length ? "media-plugins" : "media-cta"} />
       </div>
     </section>
   {/if}

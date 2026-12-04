@@ -310,6 +310,8 @@ class ConsolePlusStore {
   /** What MPRIS players report, and when it arrived (positions move on from there). */
   mprisNowPlaying = $state<NowPlaying>(null);
   mprisReceivedAt = $state(0);
+  /** A theme screen with focus takes the controller's buttons (ThemeScreen). True when it did. */
+  themeInputSink: ((button: ControllerButton) => boolean) | null = null;
   /** The Media Library overlay's first tab. */
   mediaLibraryTab = $state<"videos" | "music">("videos");
 
@@ -405,7 +407,7 @@ class ConsolePlusStore {
   settingsInitialSection = $state<
     | "users" | "system" | "games" | "appearance" | "theme" | "network" | "integrations" | "controller" | "apps" | "displays"
     | "modes" | "bluetooth" | "notifications" | "input" | "defaults" | "power" | "datetime" | "storage" | "library" | "achievements"
-    | "media" | "accessibility" | null
+    | "media" | "themes" | "accessibility" | null
   >(null);
   settingsEditGameId = $state<string | null>(null);
 
@@ -1252,7 +1254,7 @@ class ConsolePlusStore {
         | "controller"
         | "apps"
         | "displays"
-        | "modes" | "bluetooth" | "notifications" | "input" | "defaults" | "power" | "datetime" | "storage" | "library" | "achievements" | "media"
+        | "modes" | "bluetooth" | "notifications" | "input" | "defaults" | "power" | "datetime" | "storage" | "library" | "achievements" | "media" | "themes"
         | "accessibility";
       editGameId?: string | null;
       dockId?: string;
@@ -1901,6 +1903,8 @@ class ConsolePlusStore {
       this.toggleControlCenter();
       return;
     }
+
+    if (this.stage === "main" && this.overlay === null && this.themeInputSink?.(button)) return;
 
     if (
       button === "up" ||

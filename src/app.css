@@ -39,6 +39,8 @@
   --shade-rgb: 0 0 0;
   /* The System Accent Color setting rewrites both of these. */
   --accent: #0070d1;
+  /* The focused game's art colour (HeroBackdrop); the accent until it's known. */
+  --game-accent: var(--accent);
   --accent-rgb: 0 112 209;
 
   --ps-void: #000000;
