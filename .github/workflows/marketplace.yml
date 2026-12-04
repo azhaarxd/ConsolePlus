@@ -1,0 +1,33 @@
+# Checks the marketplace: every package and listing must pass the rules Console+ applies when
+# it installs them, and index.json and dist/ must be rebuilt from the packages.
+name: Marketplace
+
+on:
+  pull_request:
+    paths:
+      - "marketplace/**"
+      - ".github/workflows/marketplace.yml"
+  push:
+    branches: [main]
+    paths:
+      - "marketplace/**"
+      - ".github/workflows/marketplace.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check packages and listings
+        run: node marketplace/tools/validate.mjs
+      - name: Check index.json and dist/ are up to date, and listings' downloads match
+        run: node marketplace/tools/build-index.mjs --check --verify
