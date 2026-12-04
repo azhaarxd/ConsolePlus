@@ -216,6 +216,12 @@ pub struct Settings {
     /// The emulator for each console, where the user chose one.
     #[serde(default)]
     pub emulator_choices: std::collections::BTreeMap<String, String>,
+    /// The controller types keys into a focused media app while Console+ is hidden.
+    #[serde(default = "default_true")]
+    pub remote_mode: bool,
+    /// The phone remote's web server (off until the user turns it on).
+    #[serde(default)]
+    pub phone_remote: bool,
 }
 
 /// The Control Center's dock items and cards. Home and Power are always in the dock.
@@ -337,6 +343,8 @@ impl Default for Settings {
             library_emulators: true,
             rom_folders: Vec::new(),
             emulator_choices: Default::default(),
+            remote_mode: true,
+            phone_remote: false,
         }
     }
 }
@@ -409,7 +417,17 @@ mod tests {
     }
 }
 
-#[derive(Deserialize, Serialize)]
+#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum MediaKind {
+    /// A native app (Spotify, Kodi…).
+    #[default]
+    App,
+    /// A website opened as an app in a browser profile of its own.
+    Web,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MediaApp {
     pub id: String,
@@ -417,6 +435,21 @@ pub struct MediaApp {
     pub launch_cmd: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub icon: Option<String>,
+    #[serde(default)]
+    pub kind: MediaKind,
+    /// The site a web app opens.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+    /// Needs protected video (Widevine).
+    #[serde(default)]
+    pub drm: bool,
+    /// The class (Wayland app ID) of its windows, so remote mode knows when it has focus.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub window_class: Option<String>,
+    /// Whether remote mode turns the controller into key presses for it. Off for apps that
+    /// read controllers themselves (Kodi, Plex HTPC).
+    #[serde(default = "default_true")]
+    pub remote_keys: bool,
 }
 
 #[derive(Clone, Default, PartialEq, Serialize)]
@@ -482,6 +515,15 @@ pub struct Track {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub art: Option<String>,
     pub playing: bool,
+    /// The player's own name (its MPRIS identity).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub player: Option<String>,
+    /// Where playback is and how long the track is, when the player says.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub position_ms: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub length_ms: Option<u64>,
+    pub can_seek: bool,
 }
 
 #[derive(Clone, Serialize)]
@@ -508,7 +550,7 @@ pub struct InputEvent {
     pub pressed: bool,
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub enum MediaAction {
     Play,

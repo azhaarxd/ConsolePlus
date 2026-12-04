@@ -133,16 +133,33 @@ sudo sh /usr/share/doc/consoleplus/sddm-theme/install.sh remove
 - **Equaliser.** Ten bands with Flat, Bass Boost, Vocal and Treble presets, kept per output device. Console+ runs PipeWire's filter-chain as the user unit `consoleplus-equalizer.service`: a virtual sink that becomes the default output and plays into the chosen device. It writes no PipeWire or WirePlumber configuration; turning it off hands the default back. If EasyEffects runs too, both apply.
 - **Performance overlay.** MangoHud (if installed) over games, with Off, Frame Rate, Compact and Detailed presets for all games or one game. Console+ loads it when a game starts (`MANGOHUD_CONFIGFILE` in its runtime directory, or gamescope's `--mangoapp`) and changes it live during play. The Performance sheet shows CPU, memory, GPU and the running game's own share; the NVIDIA GPU of a hybrid laptop is only asked while it is already awake.
 - **Desktop mode** (Console+ session only: Power > Desktop Mode, or Settings > Modes) switches to your own Hyprland setup without signing out. Console+ reloads Hyprland with `~/.config/hypr/hyprland.lua` on top of the session config, holds back the config's startup commands, and starts the ones you keep on under `consoleplus-desktop.slice` (Settings > Modes lists them after the first use; ones the session already runs, and Console+ itself, start off). **Return to Console Mode** stops them all and reloads the session config. Nothing in `~/.config/hypr` is written. It needs the session files from this version (`session.lua`).
-- **Media apps.** The Spotify shortcut selects a `spotify` executable or the Spotify Flatpak. The YouTube shortcut uses a Chromium-compatible browser in app mode. To add apps or override the built-in IDs, create `~/.config/consoleplus/media-apps.json`.
+
+## Media
+
+- **Apps.** The Media tab has Spotify, YouTube and Netflix, plus Jellyfin Media Player, Plex HTPC or Plex and Kodi when one of them is installed (native or Flatpak).
+  - YouTube opens its TV interface (`youtube.com/tv`) full screen in a Chromium-family browser, with a profile of its own and a TV user agent, so it works with the D-pad. Netflix needs protected video (Widevine): it uses Chromium when the browser has Widevine, and otherwise Firefox in kiosk mode.
+  - To add apps or replace a built-in one, create `~/.config/consoleplus/media-apps.json`. Entries with the same `id` replace the built-in app. Add `"windowClass"` to allow remote mode in it, and `"remoteKeys": false` for apps that read controllers themselves (Kodi and Plex HTPC do).
 
 ```json
 [
-  { "id": "jellyfin", "name": "Jellyfin", "launchCmd": "flatpak run org.jellyfin.JellyfinMediaPlayer" },
+  { "id": "freetube", "name": "FreeTube", "launchCmd": "freetube", "windowClass": "FreeTube" },
   { "id": "youtube", "name": "YouTube", "launchCmd": "chromium --app=https://www.youtube.com/" }
 ]
 ```
 
-Media app launches hide Console+. Use the Hyprland keybind to return.
+- **Remote mode** (Settings > Media and Phone Remote, on by default). While Console+ is hidden and a media app or a video has focus, the controller works like a TV remote:
+  - the D-pad and left stick move (held directions repeat), Cross selects, Circle goes back, Square plays and pauses, Triangle toggles full screen, L1 and R1 skip, Options opens the menu;
+  - in mpv Circle quits and L1/R1 move through the playlist, and in VLC Circle quits too;
+  - the PS button brings Console+ back.
+  It types keys with `wtype`, so it needs a Wayland compositor with the virtual keyboard protocol (Hyprland has it). It doesn't move a pointer.
+- **Videos and Music.** The **Videos** and **Music** tiles open the Media Library: `~/Videos` and `~/Music` (your XDG folders), and `Videos`, `Movies` and `Music` folders on mounted drives, up to 5000 files each.
+  - Videos play full screen in mpv, or VLC when mpv isn't installed, and remote mode works in both.
+  - Music plays inside Console+, with tags and cover art read by [lofty](https://crates.io/crates/lofty). It shows in Now Playing and in the Control Center, and the Media tab's controls act on it while it plays. Starting a media app or a video pauses it.
+- **Now Playing.** The card shows the position, can skip 10 seconds back or forward when the player allows it, and **Controls** chooses which MPRIS player the controls follow (Automatic picks the one playing).
+- **Phone remote** (Settings > Media and Phone Remote, off by default). Console+ serves a remote page at `http://<this computer>:8787/` on your local network: a D-pad, the face buttons, PS (hold for Home), Options and Create, L1 and R1, media keys, volume and a text box that types into whatever has focus.
+  - **Pairing.** Turn it on, scan the QR code (or type the address), choose **Pair a Phone** and enter the six-digit PIN on the phone. A PIN works for five minutes and five tries. Each phone gets its own token, kept as a SHA-256 hash in `~/.config/consoleplus/remote.json`; removing a phone in Settings disconnects it.
+  - **Who can connect.** Only addresses on the local network (private, link-local and loopback), only by IP address or `localhost` (so a web page can't reach it through DNS rebinding), and WebSockets only from the remote page itself. Phones are limited to 60 messages a second, and text and keys aren't typed while the session is locked.
+  - The connection is plain HTTP, like most TV remotes: use it on a network you trust. A firewall must allow TCP port 8787 from the local network.
 
 ## Troubleshooting and verification
 

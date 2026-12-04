@@ -14,6 +14,8 @@ mod equalizer;
 mod launch;
 mod library;
 mod lutris;
+mod media_library;
+mod media_remote;
 mod model;
 mod notifications;
 mod osk;
@@ -23,6 +25,7 @@ mod platform;
 mod polkit;
 mod power;
 mod reconnect;
+mod remote;
 mod stats;
 mod steam;
 mod storage;
@@ -478,6 +481,32 @@ async fn set_volume(state: State<'_, AppState>, value: u8) -> Result<()> {
     let _guard = state.volume_write.lock().await;
     system::set_volume(value).await?;
     state.refresh_status.notify_one();
+    Ok(())
+}
+
+#[tauri::command]
+async fn media_seek(state: State<'_, AppState>, offset_ms: i64) -> Result<()> {
+    system::media_seek(&state.buses, offset_ms).await?;
+    state.refresh_media.notify_one();
+    Ok(())
+}
+
+#[tauri::command]
+async fn media_players(state: State<'_, AppState>) -> Result<Vec<system::PlayerInfo>> {
+    system::media_players(&state.buses).await
+}
+
+/// Chooses which player the media controls drive (none: whichever is playing).
+#[tauri::command]
+async fn set_media_player(state: State<'_, AppState>, name: Option<String>) -> Result<()> {
+    if name
+        .as_deref()
+        .is_some_and(|name| !name.starts_with("org.mpris.MediaPlayer2."))
+    {
+        return Err(DeckError::new("mpris", "That isn't a media player."));
+    }
+    system::set_preferred_player(name);
+    state.refresh_media.notify_one();
     Ok(())
 }
 
@@ -1071,6 +1100,8 @@ pub fn run() {
 
             // Password prompts from polkit, inside the console UI (Console+ session only).
             polkit::start(app.handle());
+            media_remote::start(app.handle().clone());
+            tauri::async_runtime::spawn(remote::restore(app.handle().clone()));
             tauri::async_runtime::spawn(equalizer::restore(
                 app.state::<AppState>().config_home.clone(),
             ));
@@ -1201,6 +1232,13 @@ pub fn run() {
             cloud::cloud_services,
             cloud::open_cloud_service,
             cloud::add_cloud_game,
+            media_library::media_library,
+            media_library::play_video,
+            media_library::music_url,
+            remote::remote_state,
+            remote::set_phone_remote,
+            remote::start_remote_pairing,
+            remote::remove_remote_device,
             polkit::polkit_cancel,
             system_settings::about_system,
             system_settings::storage_usage,
@@ -1239,6 +1277,9 @@ pub fn run() {
             devices::confirm_bluetooth,
             set_volume,
             media_control,
+            media_seek,
+            media_players,
+            set_media_player,
             is_console_session,
             is_window_shown,
             set_cursor_hidden,

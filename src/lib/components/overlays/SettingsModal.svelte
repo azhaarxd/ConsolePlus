@@ -3,6 +3,7 @@
   import DesktopSettings from "./DesktopSettings.svelte";
   import AchievementSettings from "./AchievementSettings.svelte";
   import LibrarySettings from "./LibrarySettings.svelte";
+  import MediaSettings from "./MediaSettings.svelte";
   import SystemSettings, { type SystemPage } from "./SystemSettings.svelte";
   import DeviceSettings from "./DeviceSettings.svelte";
   import ControllerSettings from "./ControllerSettings.svelte";
@@ -125,6 +126,7 @@
     { id: "storage", title: "Storage" },
     { id: "achievements", title: "Achievements" },
     { id: "library", title: "Game Library Sources" },
+    { id: "media", title: "Media and Phone Remote" },
     { id: "games", title: "Saved Data and Game/App Settings" },
     { id: "integrations", title: "Game Artwork" },
     { id: "system", title: "About" },
@@ -157,6 +159,7 @@
     datetime: "M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zM12 7.5V12l3 2",
     storage: "M4 6.5h16v4H4zM4 13.5h16v4H4zM7 8.5h.01M7 15.5h.01",
     library: "M5 4.5h3.5v15H5zM10.5 4.5H14v15h-3.5zM16 5.6l3.3-.9 3.2 14.4-3.3.9z",
+    media: "M8 3.5h8a1.5 1.5 0 0 1 1.5 1.5v14a1.5 1.5 0 0 1-1.5 1.5H8A1.5 1.5 0 0 1 6.5 19V5A1.5 1.5 0 0 1 8 3.5zM12 7.5v4M10 9.5h4M11 17h2",
     accessibility: "M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zM12 7.3h.01M7.8 10.2l4.2 1 4.2-1M12 11.2v3l-2.2 3.4M12 14.2l2.2 3.4",
   };
 
@@ -636,6 +639,13 @@
             id: "library-back", scope: "settings", zone: "settings-content", row: 0, col: 0, onSelect: stepBackToCategories,
           }}>‹ Categories</button>
           <LibrarySettings bind:this={libraryPage} startRow={1} />
+        </div>
+      {:else if activeSubpage === "media"}
+        <div class="narrow-pane">
+          <button class="ps-btn ps-focus" style="--focus-radius: 999px" use:focusable={{
+            id: "media-back", scope: "settings", zone: "settings-content", row: 0, col: 0, onSelect: stepBackToCategories,
+          }}>‹ Categories</button>
+          <MediaSettings startRow={1} />
         </div>
       {:else if activeSubpage === "bluetooth"}
         <div class="narrow-pane">

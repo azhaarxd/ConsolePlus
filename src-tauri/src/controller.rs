@@ -359,6 +359,8 @@ fn input_loop(app: &AppHandle) -> std::result::Result<(), String> {
     let mut raw_pads = HashMap::<u32, RawPad>::new();
     let mut capture = false;
     let mut buttons = HashSet::<(u32, &'static str)>::new();
+    // Held in remote mode, typed into a media app instead of reaching the UI.
+    let mut remote_held = HashSet::<(u32, &'static str)>::new();
 
     loop {
         // Release all SDL/hidraw handles while a game is running so Proton/Wine has exclusive access.
@@ -412,6 +414,11 @@ fn input_loop(app: &AppHandle) -> std::result::Result<(), String> {
                 }
             }
             let ui_active = state.is_ui_active();
+            if ui_active && !remote_held.is_empty() {
+                for (_, button) in remote_held.drain() {
+                    crate::media_remote::button(button, false);
+                }
+            }
             if !ui_active && !buttons.is_empty() {
                 for (_, button) in buttons.drain() {
                     crate::emit(
@@ -503,6 +510,12 @@ fn input_loop(app: &AppHandle) -> std::result::Result<(), String> {
                 }
                 Event::ControllerDeviceRemoved { which, .. } => {
                     controllers.remove(&which);
+                    remote_held.retain(|&(id, button)| {
+                        if id == which {
+                            crate::media_remote::button(button, false);
+                        }
+                        id != which
+                    });
                     buttons.retain(|&(id, button)| {
                         if id == which && state.is_ui_active() {
                             crate::emit(
@@ -530,6 +543,12 @@ fn input_loop(app: &AppHandle) -> std::result::Result<(), String> {
                     let pressed = matches!(event, Event::ControllerButtonDown { .. });
 
                     if !state.is_ui_active() {
+                        // Remote mode: the button may type into a focused media app.
+                        if let Some(button) =
+                            button_name(button).filter(|_| controllers.contains_key(&which))
+                        {
+                            remote_edge(&mut remote_held, which, button, pressed);
+                        }
                         continue;
                     }
 
@@ -539,6 +558,13 @@ fn input_loop(app: &AppHandle) -> std::result::Result<(), String> {
                         edge(app, &mut buttons, which, button, pressed);
                     }
                 }
+                Event::ControllerAxisMotion {
+                    which, axis, value, ..
+                } if !state.is_ui_active() && controllers.contains_key(&which) => match axis {
+                    Axis::LeftX => remote_stick(&mut remote_held, which, value, "left", "right"),
+                    Axis::LeftY => remote_stick(&mut remote_held, which, value, "up", "down"),
+                    _ => (),
+                },
                 Event::ControllerAxisMotion {
                     which, axis, value, ..
                 } if state.is_ui_active() && controllers.contains_key(&which) => match axis {
@@ -570,6 +596,43 @@ fn input_loop(app: &AppHandle) -> std::result::Result<(), String> {
             }
         }
     }
+}
+
+fn remote_edge(
+    held: &mut HashSet<(u32, &'static str)>,
+    id: u32,
+    button: &'static str,
+    pressed: bool,
+) {
+    let changed = if pressed {
+        held.insert((id, button))
+    } else {
+        held.remove(&(id, button))
+    };
+    if changed {
+        crate::media_remote::button(button, pressed);
+    }
+}
+
+/// The left stick in remote mode, as a D-pad.
+fn remote_stick(
+    held: &mut HashSet<(u32, &'static str)>,
+    id: u32,
+    value: i16,
+    negative: &'static str,
+    positive: &'static str,
+) {
+    let threshold = |button| {
+        if held.contains(&(id, button)) {
+            11_000
+        } else {
+            18_000
+        }
+    };
+    let value = i32::from(value);
+    let (negative_on, positive_on) = (value < -threshold(negative), value > threshold(positive));
+    remote_edge(held, id, negative, negative_on);
+    remote_edge(held, id, positive, positive_on);
 }
 
 fn report_raw(app: &AppHandle, id: u32, input: String) {

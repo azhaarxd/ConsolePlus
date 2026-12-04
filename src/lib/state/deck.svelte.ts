@@ -49,6 +49,9 @@ import {
   launch_media_app,
   listen_event,
   media_control,
+  media_seek,
+  play_video,
+  type MediaFile,
   power_action,
   remove_game,
   resume_game,
@@ -78,6 +81,7 @@ import {
   setSoundVolume,
 } from "../sound";
 import { HOME_INTRO_SWEEP_AT_SECONDS } from "../homeIntroTiming";
+import { localPlayer } from "./localPlayer.svelte";
 import type {
   Achievement,
   AppBox,
@@ -135,7 +139,13 @@ export type OverlayKind =
   | "cloud"
   | "explore-story"
   | "game-info"
+  | "media-library"
   | null;
+/** Console+'s own Videos and Music, shown after the media apps. */
+const LIBRARY_TILES: MediaApp[] = [
+  { id: "library-videos", name: "Videos", launchCmd: "", icon: "/console/media-videos.svg", kind: "library" },
+  { id: "library-music", name: "Music", launchCmd: "", icon: "/console/media-music.svg", kind: "library" },
+];
 export type HomeIntroPhase = "pre" | "sweep" | "expand" | "ready";
 export type OnlinePresence = "online" | "busy" | "offline";
 export type WelcomeWallpaper = "cobalt" | "golden" | "nebula" | "shapes" | "obsidian";
@@ -297,7 +307,28 @@ class ConsolePlusStore {
   boxMenuOpen = $state(false);
   /** Per app: open it full screen or in a box. */
   appLayouts = $state<Record<string, "boxed" | "full">>(loadLocalJson("consoleplus.appLayouts", {}));
-  nowPlaying = $state<NowPlaying>(null);
+  /** What MPRIS players report, and when it arrived (positions move on from there). */
+  mprisNowPlaying = $state<NowPlaying>(null);
+  mprisReceivedAt = $state(0);
+  /** The Media Library overlay's first tab. */
+  mediaLibraryTab = $state<"videos" | "music">("videos");
+
+  /** Console+'s own music player while it is playing, or MPRIS's track, or a paused one. */
+  get nowPlaying(): NowPlaying {
+    const local = localPlayer.track;
+    const mpris = this.mprisNowPlaying;
+    if (local?.playing || !mpris?.playing) return local ?? mpris;
+    return mpris;
+  }
+
+  /** Where the shown track is now: MPRIS positions are counted on from when they arrived. */
+  positionNow(now: number): number {
+    const np = this.nowPlaying;
+    if (!np?.positionMs) return 0;
+    if (np.player === "Console+" || !np.playing || np !== this.mprisNowPlaying) return np.positionMs;
+    const moved = np.positionMs + (now - this.mprisReceivedAt);
+    return np.lengthMs ? Math.min(np.lengthMs, moved) : moved;
+  }
 
   systemStatus = $state<SystemStatus>({
     volume: 70,
@@ -374,7 +405,7 @@ class ConsolePlusStore {
   settingsInitialSection = $state<
     | "users" | "system" | "games" | "appearance" | "theme" | "network" | "integrations" | "controller" | "apps" | "displays"
     | "modes" | "bluetooth" | "notifications" | "input" | "defaults" | "power" | "datetime" | "storage" | "library" | "achievements"
-    | "accessibility" | null
+    | "media" | "accessibility" | null
   >(null);
   settingsEditGameId = $state<string | null>(null);
 
@@ -629,7 +660,13 @@ class ConsolePlusStore {
         }
       }),
       listen_event("media:nowPlaying", (np) => {
-        this.nowPlaying = np;
+        this.mprisNowPlaying = np;
+        this.mprisReceivedAt = Date.now();
+      }),
+      // Media keys from the phone remote.
+      listen_event("media:action", (action) => {
+        const resolved = action === "toggle" ? (this.nowPlaying?.playing ? "pause" : "play") : action;
+        void this.sendMediaControl(resolved, true);
       }),
       listen_event("drive:gameFound", (found) => {
         this.pushToast({
@@ -704,7 +741,7 @@ class ConsolePlusStore {
       this.focusedGameId ||= defaultGame?.id ?? "";
     }
     if (media.status === "fulfilled") {
-      this.mediaApps = media.value;
+      this.mediaApps = [...media.value, ...LIBRARY_TILES];
       this.focusedMediaId ||= media.value[0]?.id ?? "";
     }
     if (status.status === "fulfilled") {
@@ -1215,7 +1252,7 @@ class ConsolePlusStore {
         | "controller"
         | "apps"
         | "displays"
-        | "modes" | "bluetooth" | "notifications" | "input" | "defaults" | "power" | "datetime" | "storage" | "library" | "achievements"
+        | "modes" | "bluetooth" | "notifications" | "input" | "defaults" | "power" | "datetime" | "storage" | "library" | "achievements" | "media"
         | "accessibility";
       editGameId?: string | null;
       dockId?: string;
@@ -1547,7 +1584,16 @@ class ConsolePlusStore {
   }
 
   async triggerMediaApp(app: MediaApp): Promise<void> {
+    if (app.kind === "library") {
+      playSelect();
+      this.mediaLibraryTab = app.id === "library-music" ? "music" : "videos";
+      // Its tabs switch on focus, so focus starts on the chosen one.
+      this.openOverlay("media-library", { focusId: this.mediaLibraryTab === "music" ? "lib-tab-1" : "lib-tab-0" });
+      return;
+    }
     playLaunch();
+    // Its own sound takes over from Console+'s music.
+    localPlayer.pause();
     try {
       await launch_media_app(app.id);
       this.pushToast({
@@ -1559,12 +1605,55 @@ class ConsolePlusStore {
     }
   }
 
-  async sendMediaControl(action: MediaControlAction): Promise<void> {
-    playSelect();
+  /** True when the controls act on Console+'s own music player. */
+  get localPlayerShown(): boolean {
+    return this.nowPlaying?.player === "Console+" && Boolean(localPlayer.current);
+  }
+
+  async sendMediaControl(action: MediaControlAction, silent = false): Promise<void> {
+    if (!silent) playSelect();
+    if (this.localPlayerShown) {
+      if (action === "next") void localPlayer.next();
+      else if (action === "prev") void localPlayer.previous();
+      else if ((action === "play") !== localPlayer.playing) localPlayer.toggle();
+      return;
+    }
     try {
       await media_control(action);
     } catch (error) {
-      this.reportCommandError("Could not control playback", error);
+      if (!silent) this.reportCommandError("Could not control playback", error);
+    }
+  }
+
+  /** Moves playback by `offsetMs` (negative: back). */
+  async seekMedia(offsetMs: number): Promise<void> {
+    playSelect();
+    if (this.localPlayerShown) {
+      localPlayer.seek(offsetMs);
+      return;
+    }
+    const np = this.mprisNowPlaying;
+    if (np) {
+      const now = Date.now();
+      const position = Math.max(0, this.positionNow(now) + offsetMs);
+      this.mprisNowPlaying = { ...np, positionMs: np.lengthMs ? Math.min(np.lengthMs, position) : position };
+      this.mprisReceivedAt = now;
+    }
+    try {
+      await media_seek(offsetMs);
+    } catch (error) {
+      this.reportCommandError("Could not seek", error);
+    }
+  }
+
+  async playVideo(file: MediaFile): Promise<void> {
+    playLaunch();
+    localPlayer.pause();
+    try {
+      await play_video(file.path);
+      this.pushToast({ title: `Playing ${file.title}`, subtitle: "Press Circle (Back) to stop.", kind: "launch" });
+    } catch (error) {
+      this.reportCommandError(`Could not play ${file.title}`, error);
     }
   }
 

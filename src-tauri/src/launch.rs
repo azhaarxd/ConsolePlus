@@ -1,5 +1,5 @@
 use crate::{
-    model::{DeckError, Game, GameEvent, MediaApp, Result, Source},
+    model::{DeckError, Game, GameEvent, MediaApp, MediaKind, Result, Source},
     platform::tracking::{self as follow, Tracking},
     storage, system, AppState,
 };
@@ -790,6 +790,120 @@ pub fn web_app_command(
         .map_err(|error| DeckError::new("mediaConfig", error.to_string()))
 }
 
+/// YouTube's TV interface only opens for browsers that say they are a TV.
+const TV_USER_AGENT: &str = "Mozilla/5.0 (SMART-TV; Linux; Tizen 5.0) AppleWebKit/538.1 (KHTML, like Gecko) Version/5.0 NativeTVAds Safari/538.1";
+
+/// A native media app, found by its executable or its Flatpak.
+struct NativeMedia {
+    id: &'static str,
+    name: &'static str,
+    /// Executable name and the window class it gives its windows.
+    executables: &'static [(&'static str, &'static str)],
+    /// Flatpak ID, and whether that version reads controllers itself.
+    flatpaks: &'static [(&'static str, bool)],
+    remote_keys: bool,
+    icon: Option<&'static str>,
+}
+
+const OPTIONAL_MEDIA: &[NativeMedia] = &[
+    NativeMedia {
+        id: "jellyfin",
+        name: "Jellyfin",
+        executables: &[(
+            "jellyfinmediaplayer",
+            "com.github.iwalton3.jellyfin-media-player",
+        )],
+        flatpaks: &[("com.github.iwalton3.jellyfin-media-player", true)],
+        remote_keys: true,
+        icon: Some("/mock-art/media-jellyfin.svg"),
+    },
+    NativeMedia {
+        id: "plex",
+        name: "Plex",
+        executables: &[("plex-htpc", "Plex HTPC"), ("plex-desktop", "Plex")],
+        // Plex HTPC has its own controller support; Plex Desktop doesn't.
+        flatpaks: &[("tv.plex.PlexHTPC", false), ("tv.plex.PlexDesktop", true)],
+        remote_keys: true,
+        icon: None,
+    },
+    NativeMedia {
+        id: "kodi",
+        name: "Kodi",
+        executables: &[("kodi", "Kodi")],
+        flatpaks: &[("tv.kodi.Kodi", false)],
+        remote_keys: false,
+        icon: None,
+    },
+];
+
+fn flatpak_installed(data_home: &Path, app_id: &str) -> bool {
+    [
+        PathBuf::from("/var/lib/flatpak/app"),
+        data_home.join("flatpak/app"),
+    ]
+    .iter()
+    .any(|apps| apps.join(app_id).join("current").exists())
+}
+
+/// The command, window class and remote setting for an installed native media app.
+async fn find_native(
+    spec: &NativeMedia,
+    path: &str,
+    home: &Path,
+    data_home: &Path,
+) -> Option<(String, String, bool)> {
+    for (name, class) in spec.executables {
+        if executable(name, path, home).await.is_ok() {
+            let remote = spec.remote_keys && !(spec.id == "plex" && *name == "plex-htpc");
+            return Some(((*name).to_owned(), (*class).to_owned(), remote));
+        }
+    }
+    spec.flatpaks
+        .iter()
+        .find(|(app_id, _)| flatpak_installed(data_home, app_id))
+        .map(|(app_id, remote)| {
+            (
+                format!("flatpak run {app_id}"),
+                (*app_id).to_owned(),
+                *remote,
+            )
+        })
+}
+
+fn web_media(
+    home: &Path,
+    data_home: &Path,
+    id: &'static str,
+    name: &str,
+    url: &'static str,
+    drm: bool,
+    user_agent: Option<&'static str>,
+    icon: Option<&str>,
+) -> Result<MediaApp> {
+    let launch_cmd = web_app_command(
+        home,
+        data_home,
+        &crate::browser::WebApp {
+            id,
+            url,
+            kiosk: true,
+            drm,
+            user_agent,
+        },
+    )?;
+    Ok(MediaApp {
+        id: id.into(),
+        name: name.into(),
+        launch_cmd,
+        icon: icon.map(String::from),
+        kind: MediaKind::Web,
+        url: Some(url.into()),
+        drm,
+        window_class: Some(crate::browser::window_class(id)),
+        remote_keys: true,
+    })
+}
+
 pub async fn media_apps(config_home: &Path, data_home: &Path) -> Result<Vec<MediaApp>> {
     let home = crate::home()?;
     let path = std::env::var("PATH").unwrap_or_else(|_| "/usr/bin".into());
@@ -798,31 +912,56 @@ pub async fn media_apps(config_home: &Path, data_home: &Path) -> Result<Vec<Medi
     } else {
         "flatpak run com.spotify.Client"
     };
-    let youtube = web_app_command(
-        &home,
-        data_home,
-        &crate::browser::WebApp {
-            id: "youtube",
-            url: "https://www.youtube.com/",
-            kiosk: false,
-            drm: false,
-            user_agent: None,
-        },
-    )?;
     let mut apps = vec![
         MediaApp {
             id: "spotify".into(),
             name: "Spotify".into(),
             launch_cmd: spotify.into(),
             icon: Some("/mock-art/media-spotify.svg".into()),
+            kind: MediaKind::App,
+            url: None,
+            drm: false,
+            window_class: Some("spotify".into()),
+            remote_keys: true,
         },
-        MediaApp {
-            id: "youtube".into(),
-            name: "YouTube".into(),
-            launch_cmd: youtube,
-            icon: Some("/mock-art/media-youtube.svg".into()),
-        },
+        web_media(
+            &home,
+            data_home,
+            "youtube",
+            "YouTube",
+            "https://www.youtube.com/tv",
+            false,
+            Some(TV_USER_AGENT),
+            Some("/mock-art/media-youtube.svg"),
+        )?,
+        web_media(
+            &home,
+            data_home,
+            "netflix",
+            "Netflix",
+            "https://www.netflix.com/browse",
+            true,
+            None,
+            None,
+        )?,
     ];
+    for spec in OPTIONAL_MEDIA {
+        if let Some((launch_cmd, class, remote_keys)) =
+            find_native(spec, &path, &home, data_home).await
+        {
+            apps.push(MediaApp {
+                id: spec.id.into(),
+                name: spec.name.into(),
+                launch_cmd,
+                icon: spec.icon.map(String::from),
+                kind: MediaKind::App,
+                url: None,
+                drm: false,
+                window_class: Some(class),
+                remote_keys,
+            });
+        }
+    }
     let file = config_home.join("consoleplus/media-apps.json");
     match tokio::fs::read(&file).await {
         Ok(json) => {

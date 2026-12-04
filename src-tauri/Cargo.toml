@@ -13,11 +13,14 @@ crate-type = ["rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio", "ws", "json", "query"] }
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 futures-util = "0.3"
 hex = "0.4"
 md-5 = "0.11"
+lofty = "0.25.5"
 percent-encoding = "2"
+qrcode = { version = "0.15.0", default-features = false, features = ["svg"] }
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
 rusqlite = "0.38"
 sdl2 = { version = "0.38", features = ["use-pkgconfig"] }
@@ -34,6 +37,7 @@ zbus = { version = "5", default-features = false, features = ["tokio"] }
 
 [dev-dependencies]
 tempfile = "3"
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 
 [profile.dev]
 debug = 0
