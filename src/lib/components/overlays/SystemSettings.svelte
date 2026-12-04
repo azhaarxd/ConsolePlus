@@ -27,6 +27,7 @@
   let zones = $state<string[]>([]);
   let roles = $state<api.DefaultAppRole[]>([]);
   let input = $state<api.InputState>();
+  let desktop = $state<api.DesktopModeState>();
   let message = $state("");
   let busy = $state(false);
   let loaded = $state(false);
@@ -80,6 +81,7 @@
       else if (kind === "datetime") dateTime = await api.date_time();
       else if (kind === "defaults") roles = await api.default_apps();
       else if (kind === "input") input = await api.input_settings();
+      else if (kind === "modes" && deck.consoleSession) desktop = await api.desktop_mode_state();
     } catch (error) {
       message = error instanceof Error ? error.message : String(error);
     } finally {
@@ -343,6 +345,27 @@
         });
       }} />
     <p class="note">Turns off effects and the blur behind panels, loads music only when it plays and checks the system less often.</p>
+    {#if desktop}
+      <h3>Desktop mode</h3>
+      {#if !desktop.available && !desktop.active}
+        <p class="note">{desktop.reason}</p>
+      {:else}
+        <ChoiceRow label={desktop.active ? "Return to Console Mode" : "Start Desktop Mode"}
+          detail="Your own Hyprland setup (binds, bar, wallpaper) in this session. Also in Power."
+          focus={place("sys-desktop-mode", 4)} onselect={() => void deck.toggleDesktopMode()} />
+        {#if desktop.components.length === 0}
+          <p class="note">The startup apps in your Hyprland config are listed here after desktop mode first starts. Ones this session already runs, and Console+ itself, start off.</p>
+        {:else}
+          <p class="note">Startup apps from your Hyprland config. Changes apply the next time desktop mode starts.</p>
+          {#each desktop.components as component, index (component.command)}
+            <Toggle label={component.command} checked={component.enabled} focus={place(`sys-desktop-app-${index}`, 5 + index)}
+              onchange={(enabled) => void run(async () => {
+                desktop = { ...desktop!, components: await api.set_desktop_component(component.command, enabled) };
+              })} />
+          {/each}
+        {/if}
+      {/if}
+    {/if}
   {:else if kind === "accessibility"}
     <Slider label="Text Size" value={deck.settings.textScale ?? 100} min={100} max={150} step={10}
       focus={place("sys-text-size", 0)}

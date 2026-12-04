@@ -44,6 +44,9 @@ pub(crate) struct RunningSession {
     /// Journals written before tracking modes existed read as `Cgroup`.
     #[serde(default)]
     pub tracking: Tracking,
+    /// The game loaded MangoHud, so the overlay preset changes during play.
+    #[serde(default)]
+    pub mangohud: bool,
     #[serde(skip)]
     closing: bool,
 }
@@ -96,7 +99,7 @@ pub async fn launch_game(app: &AppHandle, id: String, keyboard: bool) -> Result<
         .await?;
     let session = Uuid::new_v4().simple().to_string();
     let unit = format!("consoleplus-game-{session}.service");
-    let (mut command, mode) = game_command(&state, &game, &unit).await?;
+    let (mut command, mode, mangohud) = game_command(&state, &game, &unit).await?;
     let started_at = Utc::now();
     let tracking = RunningSession {
         id,
@@ -105,6 +108,7 @@ pub async fn launch_game(app: &AppHandle, id: String, keyboard: bool) -> Result<
         started_at: started_at.timestamp(),
         keyboard,
         tracking: mode,
+        mangohud,
         closing: false,
     };
     let journal = recovery_file();
@@ -366,7 +370,7 @@ async fn game_command(
     state: &AppState,
     game: &Game,
     unit: &str,
-) -> Result<(Command, Tracking)> {
+) -> Result<(Command, Tracking, bool)> {
     let mut argv = command_parts(&game.data.launch_cmd)?;
     let mut environment = desktop_environment()?;
     if let Some(custom) = &game.data.env {
@@ -398,8 +402,9 @@ async fn game_command(
     }
     let path = environment
         .get("PATH")
-        .map(String::as_str)
-        .unwrap_or("/usr/bin");
+        .cloned()
+        .unwrap_or_else(|| "/usr/bin".into());
+    let path = path.as_str();
     let native_lutris = Path::new(&argv[0])
         .file_name()
         .is_some_and(|name| name == "lutris")
@@ -428,9 +433,18 @@ async fn game_command(
             ],
         );
     }
+    let settings = state.store.run(|db| storage::settings(db)).await?;
+    let preset = settings
+        .perf_overlay_games
+        .get(&game.id)
+        .copied()
+        .unwrap_or(settings.perf_overlay);
+    let (mangohud, gamescope_flag) =
+        crate::perf::prepare_launch(preset, &mut environment, game.data.use_gamescope).await;
     if game.data.use_gamescope {
         let wrapper = executable("gamescope", path, &working_dir).await?;
         let mut wrapped = vec![wrapper.to_string_lossy().into_owned()];
+        wrapped.extend(gamescope_flag.map(String::from));
         if let Some(args) = game
             .data
             .gamescope_args
@@ -450,7 +464,7 @@ async fn game_command(
 
     let mut command = unit_command(unit, &working_dir, environment);
     command.args(argv);
-    Ok((command, mode))
+    Ok((command, mode, mangohud))
 }
 
 /// A `systemd-run` command that starts a transient user unit, ready for the program's argv.

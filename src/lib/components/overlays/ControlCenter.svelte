@@ -9,46 +9,59 @@
   import ControllerLink from "../common/ControllerLink.svelte";
   import ProfileAvatar from "../common/ProfileAvatar.svelte";
   import NowPlayingCard from "../media/NowPlayingCard.svelte";
+  import BatterySheet from "./cc/BatterySheet.svelte";
+  import CustomiseSheet from "./cc/CustomiseSheet.svelte";
+  import DisplaySheet from "./cc/DisplaySheet.svelte";
+  import NetworkSheet from "./cc/NetworkSheet.svelte";
+  import PerfFigures from "./cc/PerfFigures.svelte";
+  import PerformanceSheet from "./cc/PerformanceSheet.svelte";
+  import SoundExtras from "./cc/SoundExtras.svelte";
+  import {
+    CARD_LABELS, DOCK_LABELS, SHEET_LABELS, defaultCards, defaultDock,
+    type CardId, type DockId, type SheetId,
+  } from "./cc/layout";
 
-  // Exact 1:1 PS5 Control Center Bottom Bar Order (Left to Right):
-  // 1. Home (PS Logo) | 2. Switcher | 3. Notifications | 4. Game Base | 5. Music |
-  // 6. Sound | 7. Mic | 8. Accessories | 9. Profile | 10. Power
-  type DockId =
-    | "home"
-    | "switcher"
-    | "notifications"
-    | "gamebase"
-    | "music"
-    | "sound"
-    | "mic"
-    | "accessories"
-    | "profile"
-    | "mode"
-    | "power";
-
+  // The dock and cards follow Settings (Options customises them); Home and Power stay at
+  // either end of the dock.
   const initialDockKey = (
     deck.controlCenterInitialDock.replace("cc-dock-", "") || "home"
   ) as DockId;
 
   let focusedDock = $state<DockId>(initialDockKey);
   let expandedNotification = $state<number>();
-  let openSheet = $state<DockId | null>(
+  let openSheet = $state<SheetId | null>(
     initialDockKey === "profile" ? "profile" : null
   );
+  let soundExtras = $state<SoundExtras>();
 
-  const dockItems: Array<{ id: DockId; label: string }> = [
-    { id: "home", label: "Home" },
-    { id: "switcher", label: "Switcher" },
-    { id: "notifications", label: "Notifications" },
-    { id: "gamebase", label: "Game Base" },
-    { id: "music", label: "Music" },
-    { id: "sound", label: "Sound" },
-    { id: "mic", label: "Mic" },
-    { id: "accessories", label: "Accessories" },
-    { id: "profile", label: "Profile" },
-    { id: "mode", label: "Mode" },
-    { id: "power", label: "Power" },
-  ];
+  const dockItems = $derived(
+    ((deck.settings.ccDock as DockId[] | null | undefined) ?? defaultDock())
+      .filter((id) => id in DOCK_LABELS)
+      .map((id) => ({ id, label: DOCK_LABELS[id] }))
+  );
+  const cardIds = $derived(
+    ((deck.settings.ccCards as CardId[] | null | undefined) ?? defaultCards()).filter((id) => id in CARD_LABELS)
+  );
+  /** Focus columns each card's controls take, so left and right move across cards in order. */
+  const CARD_WIDTH: Record<CardId, number> = { game: 1, trophies: 1, music: 3, status: 1, performance: 1 };
+  const cardCol = $derived.by(() => {
+    const cols = {} as Record<CardId, number>;
+    let next = 0;
+    for (const id of cardIds) {
+      cols[id] = next;
+      next += CARD_WIDTH[id];
+    }
+    return cols;
+  });
+  /** Dock spacing in design pixels: tighter when there are many items. */
+  const dockStep = $derived(dockItems.length > 12 ? 100 : 116);
+  const sheetOffset = $derived.by(() => {
+    const index = dockItems.findIndex((item) => item.id === openSheet);
+    if (index < 0) return 0;
+    const offset = (index - (dockItems.length - 1) / 2) * dockStep;
+    // Keep the 500px sheet on screen.
+    return Math.max(-680, Math.min(680, offset));
+  });
   const MODE_ORDER: ConsoleMode[] = ["gaming", "entertainment", "productivity"];
   const POWER_NAMES: Record<string, string> = { "power-saver": "Power Saver", balanced: "Balanced", performance: "Performance" };
 
@@ -66,7 +79,7 @@
     return mins > 0 ? `Playing Now • ${mins}m session` : "Playing Now • Just started";
   });
 
-  function activateDock(id: DockId) {
+  function activateDock(id: DockId | SheetId) {
     playSelect();
     if (id === "home") {
       deck.goHome();
@@ -86,7 +99,8 @@
     openSheet = null;
     playBack();
     queueMicrotask(() => {
-      focusManager.focus(`cc-dock-${prev}`, { playSound: false });
+      const target = dockItems.some((item) => item.id === prev) ? `cc-dock-${prev}` : `cc-dock-${focusedDock}`;
+      focusManager.focus(target, { playSound: false });
     });
   }
 
@@ -97,6 +111,7 @@
 
   onMount(() => {
     void deck.refreshPowerProfiles();
+    void deck.refreshDesktopMode();
     if (openSheet === "profile") {
       queueMicrotask(() => {
         focusManager.focusZone("cc-sheet", undefined, false);
@@ -104,13 +119,29 @@
     }
     const onBack = (ev: Event) => {
       if (deck.overlay !== "control-center") return;
+      if (openSheet === "sound" && soundExtras?.back()) {
+        ev.preventDefault();
+        return;
+      }
       if (openSheet !== null) {
         ev.preventDefault();
         closeSheetToDock();
       }
     };
+    // Options customises, except over a game's own card, where it closes the game.
+    const onOptions = (ev: Event) => {
+      if (deck.overlay !== "control-center") return;
+      const focused = focusManager.focusedId ?? "";
+      if (deck.runningGame && !focused.startsWith("cc-dock-") && openSheet !== "customise") return;
+      ev.preventDefault();
+      activateDock("customise");
+    };
     window.addEventListener("consoleplus:back", onBack);
-    return () => window.removeEventListener("consoleplus:back", onBack);
+    window.addEventListener("consoleplus:cc-options", onOptions);
+    return () => {
+      window.removeEventListener("consoleplus:back", onBack);
+      window.removeEventListener("consoleplus:cc-options", onOptions);
+    };
   });
   $effect(() => {
     if (openSheet === "mic") void deck.refreshMicrophone();
@@ -145,7 +176,9 @@
     <!-- Upper Tier: Floating PS5 Portrait Modular Cards (272 x 348 px) -->
     {#if !openSheet}
       <section class="cc-cards-row" aria-label="Control Center Cards">
+        {#each cardIds as card (card)}
         <!-- Card 1: Official Game Activity / Resume -->
+        {#if card === "game"}
         {#if featuredGame}
           <div class="portrait-card">
             <div class="pcard-hero">
@@ -180,7 +213,7 @@
                     scope: "control-center",
                     zone: "cc-cards",
                     row: 0,
-                    col: 0,
+                    col: cardCol.game,
                     downZone: deck.runningGame ? undefined : "cc-dock",
                     onSelect: () => {
                       deck.triggerLaunchGame(featuredGame.id);
@@ -201,7 +234,7 @@
                       scope: "control-center",
                       zone: "cc-cards",
                       row: 1,
-                      col: 0,
+                      col: cardCol.game,
                       downZone: "cc-dock",
                       onSelect: () => {
                         void deck.triggerCloseGame();
@@ -216,7 +249,7 @@
             </div>
           </div>
         {/if}
-
+        {:else if card === "trophies"}
         <!-- Card 2: Trophy Tracker Card -->
         <div class="portrait-card">
           <div class="pcard-hero is-trophy-tint">
@@ -247,7 +280,7 @@
                   scope: "control-center",
                   zone: "cc-cards",
                   row: 0,
-                  col: 1,
+                  col: cardCol.trophies,
                   downZone: "cc-dock",
                   onSelect: () => {
                     playSelect();
@@ -264,6 +297,7 @@
           </div>
         </div>
 
+        {:else if card === "music"}
         <!-- Card 3: Music / MPRIS -->
         <div class="portrait-card">
           <div class="pcard-hero is-music-tint">
@@ -287,7 +321,7 @@
                   scope: "control-center",
                   zone: "cc-cards",
                   row: 0,
-                  col: 2,
+                  col: cardCol.music + 0,
                   downZone: "cc-dock",
                   onSelect: () => deck.sendMediaControl("prev"),
                 }}
@@ -305,7 +339,7 @@
                   scope: "control-center",
                   zone: "cc-cards",
                   row: 0,
-                  col: 3,
+                  col: cardCol.music + 1,
                   downZone: "cc-dock",
                   onSelect: () =>
                     deck.sendMediaControl(deck.nowPlaying?.playing ? "pause" : "play"),
@@ -331,7 +365,7 @@
                   scope: "control-center",
                   zone: "cc-cards",
                   row: 0,
-                  col: 4,
+                  col: cardCol.music + 2,
                   downZone: "cc-dock",
                   onSelect: () => deck.sendMediaControl("next"),
                 }}
@@ -344,6 +378,7 @@
           </div>
         </div>
 
+        {:else if card === "status"}
         <!-- Card 4: Console Status -->
         <div class="portrait-card">
           <div class="pcard-body is-full">
@@ -384,7 +419,7 @@
                   scope: "control-center",
                   zone: "cc-cards",
                   row: 0,
-                  col: 5,
+                  col: cardCol.status,
                   downZone: "cc-dock",
                   onSelect: () => activateDock("sound"),
                 }}
@@ -395,12 +430,39 @@
             </div>
           </div>
         </div>
+        {:else if card === "performance"}
+          <div class="portrait-card">
+            <div class="pcard-body is-full">
+              <span class="pcard-tag-inline">PERFORMANCE</span>
+              <PerfFigures />
+              <div class="pcard-actions">
+                <button
+                  class="pcard-btn ps-focus ps-has-frame"
+                  style="--focus-radius: 999px"
+                  use:focusable={{
+                    id: "cc-card-perf-open",
+                    scope: "control-center",
+                    zone: "cc-cards",
+                    row: 0,
+                    col: cardCol.performance,
+                    downZone: "cc-dock",
+                    onSelect: () => activateDock("performance"),
+                  }}
+                >
+                  <span class="ps-focus-frame" aria-hidden="true"></span>
+                  <span>Performance</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        {/if}
+        {/each}
       </section>
     {:else}
       <!-- Compact PS5 Popover Quick-Sheet Anchored Above Dock -->
-      <section class="cc-quick-sheet" data-focus-scroll aria-label="Quick Control Sheet" style="--dock-offset: {(dockItems.findIndex(item => item.id === openSheet) - (dockItems.length - 1) / 2) * 116}px">
+      <section class="cc-quick-sheet" data-focus-scroll aria-label="Quick Control Sheet" style="--dock-offset: {sheetOffset}px">
         <div class="sheet-head">
-          <h3>{dockItems.find((d) => d.id === openSheet)?.label}</h3>
+          <h3>{openSheet ? SHEET_LABELS[openSheet] : ""}</h3>
           <button class="sheet-back" onclick={closeSheetToDock}>✕</button>
         </div>
 
@@ -599,6 +661,17 @@
               <div class="bar-fill" style="transform: scaleX({deck.settings.soundVolume / 100})"></div>
             </div>
           </button>
+          <SoundExtras bind:this={soundExtras} startRow={2} />
+        {:else if openSheet === "display"}
+          <DisplaySheet />
+        {:else if openSheet === "network"}
+          <NetworkSheet />
+        {:else if openSheet === "battery"}
+          <BatterySheet />
+        {:else if openSheet === "performance"}
+          <PerformanceSheet />
+        {:else if openSheet === "customise"}
+          <CustomiseSheet />
         {:else if openSheet === "mode"}
           <div class="sheet-list">
             {#each MODE_ORDER as mode, row (mode)}
@@ -918,6 +991,30 @@
             >
               {deck.consoleSession ? "Sign Out to Startup" : "Return to Desktop"}
             </button>
+            {#if deck.consoleSession && (deck.desktopMode.available || deck.desktopMode.active)}
+              <button
+                class="sheet-row-btn mode-row ps-focus"
+                style="--focus-radius: 10px"
+                disabled={Boolean(deck.runningGame) && !deck.desktopMode.active}
+                use:focusable={{
+                  id: "cc-pwr-desktop-mode",
+                  scope: "control-center",
+                  zone: "cc-sheet",
+                  row: 4,
+                  col: 0,
+                  downZone: "cc-dock",
+                  disabled: Boolean(deck.runningGame) && !deck.desktopMode.active,
+                  onSelect: () => void deck.toggleDesktopMode(),
+                }}
+              >
+                <strong>{deck.desktopMode.active ? "Return to Console Mode" : "Desktop Mode"}</strong>
+                <span>
+                  {deck.desktopMode.active
+                    ? "Stops the desktop's apps and brings back the console"
+                    : deck.runningGame ? "Close the game first" : "Your own Hyprland desktop, in this session"}
+                </span>
+              </button>
+            {/if}
           </div>
         {/if}
       </section>
@@ -925,7 +1022,7 @@
 
     <!-- Lower Tier: Exact 1:1 PS5 Centered Circular Icon Bar -->
     <div class="cc-dock-area">
-      <nav class="cc-icon-bar" aria-label="Control Center Controls">
+      <nav class="cc-icon-bar" aria-label="Control Center Controls" style="--dock-gap: {dockStep - 60}px">
         {#each dockItems as item, idx (item.id)}
           <button
             class="dock-icon-btn ps-focus ps-has-frame"
@@ -992,6 +1089,28 @@
               >
                 <ProfileAvatar profile={deck.activeProfile} />
               </span>
+            {:else if item.id === "network"}
+              <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                <path d="M2.5 9a14 14 0 0 1 19 0M5.5 12.5a9.5 9.5 0 0 1 13 0M8.6 16a5 5 0 0 1 6.8 0" />
+                <circle cx="12" cy="19.2" r="1.4" fill="currentColor" stroke="none" />
+              </svg>
+            {:else if item.id === "display"}
+              <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                <circle cx="12" cy="12" r="4" fill="currentColor" stroke="none" />
+                <path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6" />
+              </svg>
+            {:else if item.id === "battery"}
+              <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2">
+                <rect x="2.5" y="7" width="17" height="10" rx="2.2" />
+                <path d="M21.5 10.5v3" stroke-linecap="round" />
+                <rect x="5" y="9.5" width={Math.max(1, ((deck.systemStatus.battery?.percent ?? 100) / 100) * 12)} height="5" rx="1" fill="currentColor" stroke="none" />
+              </svg>
+            {:else if item.id === "performance"}
+              <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M3.5 17a8.5 8.5 0 1 1 17 0" />
+                <path d="M12 17l4.2-5.2" />
+                <circle cx="12" cy="17" r="1.6" fill="currentColor" stroke="none" />
+              </svg>
             {:else if item.id === "mode"}
               <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round">
                 <path d="M4 7h10M18 7h2M4 17h2M10 17h10" />
@@ -1027,6 +1146,7 @@
           ]
         : [
             { button: "cross", label: "Select" },
+            { button: "options", label: "Customise" },
             { button: "circle", label: "Back" },
           ]}
     />
@@ -1268,19 +1388,22 @@
     gap: 12px;
   }
 
-  .tel-row {
+  .tel-row,
+  .cc-quick-sheet :global(.tel-row) {
     display: flex;
     align-items: center;
     justify-content: space-between;
     font-size: calc(13.5px * var(--text-scale, 1));
   }
 
-  .tel-row span {
+  .tel-row span,
+  .cc-quick-sheet :global(.tel-row span) {
     color: var(--text-secondary);
     font-weight: 300;
   }
 
-  .tel-row strong {
+  .tel-row strong,
+  .cc-quick-sheet :global(.tel-row strong) {
     font-size: calc(13.5px * var(--text-scale, 1));
     font-weight: 500;
   }
@@ -1430,7 +1553,7 @@
     color: var(--text-secondary);
   }
 
-  .sheet-slider {
+  .cc-quick-sheet :global(.sheet-slider) {
     width: 100%;
     text-align: left;
     padding: 12px 14px;
@@ -1442,14 +1565,14 @@
     cursor: pointer;
   }
 
-  .row-between {
+  .cc-quick-sheet :global(.row-between) {
     display: flex;
     align-items: center;
     justify-content: space-between;
     font-size: calc(14px * var(--text-scale, 1));
   }
 
-  .bar-track {
+  .cc-quick-sheet :global(.bar-track) {
     width: 100%;
     height: 5px;
     border-radius: var(--radius-pill);
@@ -1457,21 +1580,21 @@
     overflow: hidden;
   }
 
-  .bar-fill {
+  .cc-quick-sheet :global(.bar-fill) {
     width: 100%;
     height: 100%;
     background: var(--fg);
     transform-origin: left center;
   }
 
-  .sheet-kv-list,
-  .sheet-list {
+  .cc-quick-sheet :global(.sheet-kv-list),
+  .cc-quick-sheet :global(.sheet-list) {
     display: flex;
     flex-direction: column;
     gap: 8px;
   }
 
-  .sheet-row-btn {
+  .cc-quick-sheet :global(.sheet-row-btn) {
     width: 100%;
     text-align: left;
     padding: 11px 14px;
@@ -1483,18 +1606,18 @@
     cursor: pointer;
   }
 
-  .sheet-row-btn:global([data-focused="true"]) {
+  .cc-quick-sheet :global(.sheet-row-btn[data-focused="true"]) {
     background: rgb(var(--fg-rgb) / 0.16);
   }
 
-  .mode-row {
+  .cc-quick-sheet :global(.mode-row) {
     display: flex;
     flex-direction: column;
     gap: 3px;
   }
-  .mode-row strong { font-weight: 400; }
-  .mode-row span { font-size: calc(12.5px * var(--text-scale, 1)); font-weight: 300; color: var(--text-muted); }
-  .mode-row.is-current strong { color: var(--accent); }
+  .cc-quick-sheet :global(.mode-row strong) { font-weight: 400; }
+  .cc-quick-sheet :global(.mode-row span) { font-size: calc(12.5px * var(--text-scale, 1)); font-weight: 300; color: var(--text-muted); }
+  .cc-quick-sheet :global(.mode-row.is-current strong) { color: var(--accent); }
 
   .sheet-notif-item {
     padding: 10px 12px;
@@ -1525,7 +1648,7 @@
   .cc-icon-bar {
     display: flex;
     align-items: center;
-    gap: 56px;
+    gap: var(--dock-gap, 56px);
     padding: 4px;
   }
 

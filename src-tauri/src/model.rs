@@ -169,6 +169,56 @@ pub struct Settings {
     /// Fewer effects and less memory, for older computers.
     #[serde(default)]
     pub lightweight: bool,
+    /// MangoHud over games, and per game where it differs.
+    #[serde(default)]
+    pub perf_overlay: crate::perf::OverlayPreset,
+    #[serde(default)]
+    pub perf_overlay_games: std::collections::BTreeMap<String, crate::perf::OverlayPreset>,
+    /// Control Center layout, in order; None means the default.
+    #[serde(default)]
+    pub cc_dock: Option<Vec<String>>,
+    #[serde(default)]
+    pub cc_cards: Option<Vec<String>>,
+}
+
+/// The Control Center's dock items and cards. Home and Power are always in the dock.
+pub const CC_DOCK_ITEMS: [&str; 15] = [
+    "home",
+    "switcher",
+    "notifications",
+    "gamebase",
+    "music",
+    "sound",
+    "mic",
+    "network",
+    "display",
+    "battery",
+    "performance",
+    "accessories",
+    "profile",
+    "mode",
+    "power",
+];
+pub const CC_CARDS: [&str; 5] = ["game", "trophies", "music", "status", "performance"];
+
+impl Settings {
+    /// Keeps the Control Center layout to known, unique entries, with Home first and Power
+    /// last in the dock.
+    pub fn normalize_control_center(&mut self) {
+        fn known(list: &mut Vec<String>, allowed: &[&str]) {
+            let mut seen = std::collections::HashSet::new();
+            list.retain(|id| allowed.contains(&id.as_str()) && seen.insert(id.clone()));
+        }
+        if let Some(dock) = &mut self.cc_dock {
+            known(dock, &CC_DOCK_ITEMS);
+            dock.retain(|id| id != "home" && id != "power");
+            dock.insert(0, "home".into());
+            dock.push("power".into());
+        }
+        if let Some(cards) = &mut self.cc_cards {
+            known(cards, &CC_CARDS);
+        }
+    }
 }
 
 fn default_text_scale() -> u16 {
@@ -212,6 +262,10 @@ impl Default for Settings {
             text_scale: default_text_scale(),
             high_contrast: false,
             lightweight: false,
+            perf_overlay: Default::default(),
+            perf_overlay_games: Default::default(),
+            cc_dock: None,
+            cc_cards: None,
         }
     }
 }
@@ -229,6 +283,28 @@ mod tests {
         assert!(matches!(settings.wake_theme, WakeTheme::Cobalt));
         assert_eq!(settings.text_scale, 100);
         assert!(!settings.lightweight);
+    }
+
+    #[test]
+    fn control_center_layout_keeps_home_and_power() {
+        let mut settings = Settings {
+            cc_dock: Some(
+                ["power", "sound", "bogus", "sound", "home", "display"]
+                    .map(String::from)
+                    .to_vec(),
+            ),
+            cc_cards: Some(["status", "nope", "game", "status"].map(String::from).to_vec()),
+            ..Settings::default()
+        };
+        settings.normalize_control_center();
+        assert_eq!(
+            settings.cc_dock.unwrap(),
+            ["home", "sound", "display", "power"]
+        );
+        assert_eq!(settings.cc_cards.unwrap(), ["status", "game"]);
+        let mut defaults = Settings::default();
+        defaults.normalize_control_center();
+        assert!(defaults.cc_dock.is_none() && defaults.cc_cards.is_none());
     }
 }
 

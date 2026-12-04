@@ -277,10 +277,11 @@ pub async fn park_all(app: &AppHandle) {
 }
 
 /// The shell is leaving the screen. In the Console+ session the boxes wait, parked; on an
-/// ordinary desktop they become ordinary windows, so nothing is left where the user can't
-/// reach it.
+/// ordinary desktop (and in desktop mode) they become ordinary windows, so nothing is left
+/// where the user can't reach it.
 pub async fn on_shell_hidden(app: &AppHandle) {
-    if crate::is_console_session() {
+    // Desktop mode is an ordinary desktop too.
+    if crate::is_console_session() && !crate::desktop_mode::active() {
         park_all(app).await;
         return;
     }

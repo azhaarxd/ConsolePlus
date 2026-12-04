@@ -11,6 +11,9 @@ mod lutris;
 mod model;
 mod notifications;
 mod osk;
+mod perf;
+mod equalizer;
+mod desktop_mode;
 mod paths;
 mod platform;
 mod polkit;
@@ -510,6 +513,12 @@ async fn power_action(
                 system::output("hyprctl", &["dispatch", "hl.dsp.exit()"]).await?;
                 return Ok(());
             }
+            // Over a running game, leaving hands the screen back to the game properly.
+            if let Some(session) = running.as_ref() {
+                if state.is_window_visible() && state.ready.lock().unwrap().game_mapped {
+                    return hide_game_overlay(&app, &state, Some(session)).await;
+                }
+            }
             return hide_window(&app, &state);
         }
     };
@@ -526,6 +535,7 @@ async fn get_settings(state: State<'_, AppState>) -> Result<Settings> {
 async fn save_settings(state: State<'_, AppState>, mut s: Settings) -> Result<()> {
     s.sound_volume = s.sound_volume.min(100);
     s.text_scale = s.text_scale.clamp(100, 150);
+    s.normalize_control_center();
     s.steam_grid_db_key = s
         .steam_grid_db_key
         .map(|key| key.trim().to_owned())
@@ -1030,6 +1040,7 @@ pub fn run() {
 
             // Password prompts from polkit, inside the console UI (Console+ session only).
             polkit::start(app.handle());
+            tauri::async_runtime::spawn(equalizer::restore(app.state::<AppState>().config_home.clone()));
 
             if !start_hidden {
                 tauri::async_runtime::spawn(async move {
@@ -1126,6 +1137,23 @@ pub fn run() {
             controller::unmapped_controllers,
             controller::controller_capture,
             controller::save_controller_mapping,
+            perf::perf_snapshot,
+            perf::perf_overlay_state,
+            perf::set_perf_overlay_live,
+            equalizer::equalizer_state,
+            equalizer::set_equalizer,
+            equalizer::set_equalizer_preset,
+            equalizer::set_equalizer_gains,
+            devices::radios,
+            devices::set_wifi_radio,
+            devices::disconnect_wifi,
+            devices::set_bluetooth_power,
+            system_settings::external_displays,
+            system_settings::set_external_brightness,
+            desktop_mode::desktop_mode_state,
+            desktop_mode::set_desktop_component,
+            desktop_mode::enter_desktop_mode,
+            desktop_mode::exit_desktop_mode,
             polkit::polkit_cancel,
             system_settings::about_system,
             system_settings::storage_usage,

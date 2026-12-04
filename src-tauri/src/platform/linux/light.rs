@@ -139,6 +139,141 @@ pub async fn set_night_light(kelvin: Option<u32>) -> Result<()> {
     })
 }
 
+// ---------------------------------------------------------------------------
+// External monitors over DDC/CI (ddcutil). The user needs access to /dev/i2c-* (the i2c
+// group); detection probes every bus, so it is remembered for a minute.
+// ---------------------------------------------------------------------------
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExternalDisplay {
+    pub bus: u32,
+    pub name: String,
+    /// None when the monitor didn't answer.
+    pub percent: Option<u8>,
+}
+
+static DETECTED: std::sync::Mutex<Option<(std::time::Instant, Vec<(u32, String)>)>> =
+    std::sync::Mutex::new(None);
+
+/// The buses and names of the monitors `ddcutil detect --terse` lists as usable.
+fn parse_detect(text: &str) -> Vec<(u32, String)> {
+    let mut found = Vec::new();
+    let mut usable = false;
+    let mut bus = None;
+    let mut finish = |usable: bool, bus: &mut Option<u32>, name: Option<String>| {
+        if let (true, Some(number)) = (usable, bus.take()) {
+            found.push((
+                number,
+                name.unwrap_or_else(|| format!("Display on bus {number}")),
+            ));
+        }
+    };
+    let mut name = None;
+    for line in text.lines() {
+        let trimmed = line.trim();
+        if !line.starts_with(char::is_whitespace) && !trimmed.is_empty() {
+            finish(usable, &mut bus, name.take());
+            usable = trimmed.starts_with("Display ");
+            continue;
+        }
+        if let Some(path) = trimmed.strip_prefix("I2C bus:") {
+            bus = path
+                .trim()
+                .strip_prefix("/dev/i2c-")
+                .and_then(|n| n.parse().ok());
+        } else if let Some(monitor) = trimmed.strip_prefix("Monitor:") {
+            // MFG:model:serial
+            let model = monitor.trim().split(':').nth(1).unwrap_or("").trim();
+            if !model.is_empty() {
+                name = Some(model.to_owned());
+            }
+        }
+    }
+    finish(usable, &mut bus, name.take());
+    found
+}
+
+/// Current and maximum from `ddcutil getvcp 10 --terse`: "VCP 10 C 50 100".
+fn parse_getvcp(text: &str) -> Option<(u32, u32)> {
+    let line = text.lines().find(|line| line.starts_with("VCP 10 C "))?;
+    let mut fields = line.split_whitespace().skip(3);
+    let current = fields.next()?.parse().ok()?;
+    let max = fields.next()?.parse().ok().filter(|max: &u32| *max > 0)?;
+    Some((current, max))
+}
+
+async fn ddcutil(args: &[&str]) -> Option<String> {
+    let out = tokio::time::timeout(
+        std::time::Duration::from_secs(15),
+        tokio::process::Command::new("ddcutil")
+            .args(args)
+            .kill_on_drop(true)
+            .output(),
+    )
+    .await
+    .ok()?
+    .ok()?;
+    Some(String::from_utf8_lossy(&out.stdout).into_owned())
+}
+
+async fn detected() -> Vec<(u32, String)> {
+    if let Some((at, list)) = DETECTED.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
+        if at.elapsed() < std::time::Duration::from_secs(60) {
+            return list.clone();
+        }
+    }
+    let list = parse_detect(&ddcutil(&["detect", "--terse"]).await.unwrap_or_default());
+    *DETECTED.lock().unwrap_or_else(|e| e.into_inner()) =
+        Some((std::time::Instant::now(), list.clone()));
+    list
+}
+
+pub async fn external_displays() -> Vec<ExternalDisplay> {
+    if !Path::new("/usr/bin/ddcutil").exists() {
+        return Vec::new();
+    }
+    let mut displays = Vec::new();
+    for (bus, name) in detected().await {
+        let percent = ddcutil(&["--bus", &bus.to_string(), "getvcp", "10", "--terse"])
+            .await
+            .as_deref()
+            .and_then(parse_getvcp)
+            .map(|(current, max)| ((current * 100 + max / 2) / max).min(100) as u8);
+        displays.push(ExternalDisplay { bus, name, percent });
+    }
+    displays
+}
+
+pub async fn set_external_brightness(bus: u32, percent: u8) -> Result<()> {
+    if !detected().await.iter().any(|(known, _)| *known == bus) {
+        return Err(DeckError::new(
+            "brightness",
+            "That monitor is no longer connected.",
+        ));
+    }
+    let bus = bus.to_string();
+    let max = ddcutil(&["--bus", &bus, "getvcp", "10", "--terse"])
+        .await
+        .as_deref()
+        .and_then(parse_getvcp)
+        .map_or(100, |(_, max)| max);
+    let value = (u64::from(max) * u64::from(percent.min(100)) / 100).to_string();
+    let out = tokio::process::Command::new("ddcutil")
+        .args(["--bus", &bus, "setvcp", "10", &value])
+        .kill_on_drop(true)
+        .output()
+        .await?;
+    if out.status.success() {
+        Ok(())
+    } else {
+        Err(DeckError::new(
+            "brightness",
+            "The monitor didn't accept the brightness. Check DDC/CI is on in its menu.",
+        ))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -156,5 +291,20 @@ mod tests {
         }
         let found = tauri::async_runtime::block_on(backlight_device(root.path()));
         assert_eq!(found.as_deref(), Some("acpi_video0"));
+    }
+
+    #[test]
+    fn reads_ddcutil_output() {
+        let detect = "Invalid display\n   I2C bus:          /dev/i2c-9\n   DRM connector:    card1-eDP-1\n   Monitor:          CSW:MNG007QX2-2:\n\nDisplay 1\n   I2C bus:          /dev/i2c-5\n   DRM connector:    card0-DP-1\n   Monitor:          DEL:DELL U2415:7MT0\n\nDisplay 2\n   I2C bus:          /dev/i2c-6\n   Monitor:          ::\n";
+        assert_eq!(
+            parse_detect(detect),
+            vec![
+                (5, "DELL U2415".to_owned()),
+                (6, "Display on bus 6".to_owned())
+            ]
+        );
+        assert_eq!(parse_getvcp("VCP 10 C 50 100\n"), Some((50, 100)));
+        assert_eq!(parse_getvcp("VCP 10 ERR\n"), None);
+        assert_eq!(parse_getvcp("VCP 10 C 5 0\n"), None);
     }
 }
