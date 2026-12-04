@@ -267,6 +267,7 @@ fn monitor_game(app: AppHandle, tracking: RunningSession, recovered: bool) {
                         GameEvent {
                             id: id.clone(),
                             session_minutes: None,
+                            unlocks: Vec::new(),
                         },
                     );
                     if let Err(error) = crate::hide_window(&app, &state) {
@@ -295,7 +296,7 @@ fn monitor_game(app: AppHandle, tracking: RunningSession, recovered: bool) {
         if started {
             let elapsed = already_elapsed.saturating_add(start.elapsed());
             let game_id = id.clone();
-            let minutes = match state
+            let (minutes, unlocks) = match state
                 .store
                 .run(move |db| storage::record_session(db, &game_id, &session, started_at, elapsed))
                 .await
@@ -303,7 +304,7 @@ fn monitor_game(app: AppHandle, tracking: RunningSession, recovered: bool) {
                 Ok(minutes) => minutes,
                 Err(error) => {
                     eprintln!("Console+: recording playtime: {error}");
-                    0
+                    (0, Vec::new())
                 }
             };
             crate::emit(
@@ -312,6 +313,7 @@ fn monitor_game(app: AppHandle, tracking: RunningSession, recovered: bool) {
                 GameEvent {
                     id,
                     session_minutes: Some(minutes),
+                    unlocks,
                 },
             );
             if let Err(error) = crate::show_window(&app, &state, true).await {

@@ -2,7 +2,7 @@
   import { onMount } from "svelte";
   import { IS_MOCK } from "../../api";
   import { focusManager, focusable } from "../../focus.svelte";
-  import { buildGameTrophies, deck, MODES, type OnlinePresence } from "../../state/deck.svelte";
+  import { deck, MODES, type OnlinePresence } from "../../state/deck.svelte";
   import type { ConsoleMode } from "../../types";
   import { playBack, playSelect } from "../../sound";
   import ActionHints from "../common/ActionHints.svelte";
@@ -67,7 +67,7 @@
 
   const featuredGame = $derived(deck.runningGame ?? deck.focusedGame);
   const featuredTrophies = $derived(
-    featuredGame ? buildGameTrophies(featuredGame) : null
+    featuredGame ? deck.trophiesFor(featuredGame.id) : null
   );
   const isClosingRunningGame = $derived(
     Boolean(deck.runningGame && deck.closingGameId === deck.runningGame.id)

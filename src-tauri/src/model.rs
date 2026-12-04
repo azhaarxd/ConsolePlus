@@ -167,6 +167,12 @@ pub struct Settings {
     pub sound_volume: u8,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub steam_grid_db_key: Option<String>,
+    #[serde(default)]
+    pub steam_api_key: Option<String>,
+    #[serde(default)]
+    pub ra_username: Option<String>,
+    #[serde(default)]
+    pub ra_api_key: Option<String>,
     pub start_fullscreen: bool,
     #[serde(default = "default_true")]
     pub home_music: bool,
@@ -310,6 +316,9 @@ impl Default for Settings {
             accent_color: "#0070d1".into(),
             sound_volume: 75,
             steam_grid_db_key: None,
+            steam_api_key: None,
+            ra_username: None,
+            ra_api_key: None,
             start_fullscreen: true,
             home_music: true,
             effects: Effects::System,
@@ -489,6 +498,8 @@ pub struct GameEvent {
     pub id: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub session_minutes: Option<u64>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub unlocks: Vec<Achievement>,
 }
 
 #[derive(Clone, Serialize)]
@@ -529,4 +540,55 @@ impl NewGame {
         }
         Ok(())
     }
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Achievement {
+    pub game_id: Option<String>,
+    pub source: String,
+    pub id: String,
+    pub title: String,
+    pub description: String,
+    pub rank: String,
+    pub unlocked: bool,
+    pub icon: Option<String>,
+    pub rarity_pct: Option<f64>,
+}
+
+#[derive(Serialize)]
+pub struct DailyPlay {
+    pub date: String,
+    pub minutes: f64,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GameStats {
+    pub total_ms: i64,
+    pub sessions: usize,
+    pub average_ms: i64,
+    pub longest_ms: i64,
+    pub first_played: Option<String>,
+    pub last_played: Option<String>,
+    pub daily: Vec<DailyPlay>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlayedGame {
+    pub id: String,
+    pub title: String,
+    pub total_ms: i64,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ActivitySummary {
+    pub total_ms: i64,
+    pub sessions: usize,
+    pub games_played: usize,
+    pub current_streak: usize,
+    pub most_played: Vec<PlayedGame>,
+    pub daily: Vec<DailyPlay>,
 }

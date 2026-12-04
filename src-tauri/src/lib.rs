@@ -1,28 +1,30 @@
+mod achievements;
 mod art;
 mod boxes;
 mod browser;
+mod cloud;
 mod compositor;
 mod controller;
 mod desktop;
+mod desktop_mode;
 mod devices;
 mod drives;
+mod emulators;
+mod equalizer;
 mod launch;
+mod library;
 mod lutris;
 mod model;
 mod notifications;
 mod osk;
-mod perf;
-mod equalizer;
-mod desktop_mode;
-mod steam;
-mod emulators;
-mod library;
-mod cloud;
 mod paths;
+mod perf;
 mod platform;
 mod polkit;
 mod power;
 mod reconnect;
+mod stats;
+mod steam;
 mod storage;
 mod store;
 mod system;
@@ -77,6 +79,7 @@ struct AppState {
     pair_reply: devices::PairReply,
     volume_write: Mutex<()>,
     last_import: Mutex<Option<Instant>>,
+    achievement_sync: Mutex<()>,
     app_icons: desktop::AppIcons,
     boxes: boxes::Boxes,
 }
@@ -98,7 +101,11 @@ impl AppState {
         let data_home = xdg("XDG_DATA_HOME").unwrap_or_else(|| home.join(".local/share"));
         let config_home = xdg("XDG_CONFIG_HOME").unwrap_or_else(|| home.join(".config"));
         let cache_home = xdg("XDG_CACHE_HOME").unwrap_or_else(|| home.join(".cache"));
-        let bases = [data_home.as_path(), config_home.as_path(), cache_home.as_path()];
+        let bases = [
+            data_home.as_path(),
+            config_home.as_path(),
+            cache_home.as_path(),
+        ];
         if paths::legacy_data_present(&bases) {
             if paths::legacy_process_running() {
                 return Err(DeckError::new(
@@ -147,6 +154,7 @@ impl AppState {
             pair_reply: Default::default(),
             volume_write: Mutex::default(),
             last_import: Mutex::default(),
+            achievement_sync: Mutex::default(),
             app_icons: desktop::AppIcons::default(),
             boxes: boxes::Boxes::default(),
         })
@@ -257,6 +265,38 @@ async fn get_games(state: State<'_, AppState>) -> Result<Vec<Game>> {
         .into_iter()
         .map(|game| state.game_urls(game))
         .collect())
+}
+
+#[tauri::command]
+async fn get_game_stats(state: State<'_, AppState>, id: String) -> Result<model::GameStats> {
+    state
+        .store
+        .run(move |db| storage::game_stats(db, &id))
+        .await
+}
+
+#[tauri::command]
+async fn get_activity_summary(state: State<'_, AppState>) -> Result<model::ActivitySummary> {
+    state.store.run(storage::activity_summary).await
+}
+
+#[tauri::command]
+async fn set_ra_game_id(
+    state: State<'_, AppState>,
+    id: String,
+    ra_id: Option<u32>,
+) -> Result<Game> {
+    let _edit = state.edit.lock().await;
+    let game = state
+        .store
+        .run(move |db| storage::set_ra_game_id(db, &id, ra_id))
+        .await?;
+    Ok(state.game_urls(game))
+}
+
+#[tauri::command]
+async fn get_achievements(state: State<'_, AppState>) -> Result<Vec<model::Achievement>> {
+    state.store.run(storage::achievements).await
 }
 
 #[tauri::command]
@@ -401,10 +441,7 @@ async fn get_store_wishlist(state: State<'_, AppState>) -> Result<Vec<String>> {
 }
 
 #[tauri::command]
-async fn toggle_store_wishlist(
-    state: State<'_, AppState>,
-    app_id: String,
-) -> Result<Vec<String>> {
+async fn toggle_store_wishlist(state: State<'_, AppState>, app_id: String) -> Result<Vec<String>> {
     state.store_service.toggle_wishlist(&app_id).await
 }
 
@@ -717,7 +754,8 @@ async fn resolve_active_game_window(
     session: Option<&launch::RunningSession>,
 ) -> Option<String> {
     if let Some(session) = session {
-        if let Some(live) = platform::tracking::find_window(&session.unit, &session.tracking).await {
+        if let Some(live) = platform::tracking::find_window(&session.unit, &session.tracking).await
+        {
             *state.game_window.lock().unwrap() = Some(live.clone());
             return Some(live);
         }
@@ -1033,7 +1071,9 @@ pub fn run() {
 
             // Password prompts from polkit, inside the console UI (Console+ session only).
             polkit::start(app.handle());
-            tauri::async_runtime::spawn(equalizer::restore(app.state::<AppState>().config_home.clone()));
+            tauri::async_runtime::spawn(equalizer::restore(
+                app.state::<AppState>().config_home.clone(),
+            ));
 
             if !start_hidden {
                 tauri::async_runtime::spawn(async move {
@@ -1042,7 +1082,9 @@ pub fn run() {
                         eprintln!("Console+: display preview recovery: {error}");
                     }
                     if launch::recover_game(&handle).await {
-                        if let Ok(Some(game)) = launch::running_game(handle.state::<AppState>()).await {
+                        if let Ok(Some(game)) =
+                            launch::running_game(handle.state::<AppState>()).await
+                        {
                             emit(&handle, "game:recovered", game);
                         }
                         if state.ready.lock().unwrap().game_mapped {
@@ -1092,6 +1134,11 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             get_games,
+            get_game_stats,
+            get_activity_summary,
+            get_achievements,
+            set_ra_game_id,
+            achievements::sync_achievements,
             add_game,
             update_game,
             remove_game,

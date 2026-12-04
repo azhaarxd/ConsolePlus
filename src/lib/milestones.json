@@ -1,0 +1,10 @@
+[
+  { "id": "first", "title": "First launch", "description": "Finish your first session in this game.", "rank": "bronze" },
+  { "id": "hour", "title": "One hour in", "description": "Record an hour in this game.", "rank": "bronze" },
+  { "id": "ten-hours", "title": "Ten hours in", "description": "Record 10 hours in this game.", "rank": "silver" },
+  { "id": "fifty-hours", "title": "Fifty hours in", "description": "Record 50 hours in this game.", "rank": "platinum" },
+  { "id": "long-session", "title": "Long session", "description": "Record a single session of at least three hours.", "rank": "gold" },
+  { "id": "seven-days", "title": "Seven different days", "description": "Play this game on seven different local dates.", "rank": "silver" },
+  { "id": "ten-games", "title": "Ten games played", "description": "Record sessions in 10 different games.", "rank": "gold", "library": true },
+  { "id": "hundred-hours", "title": "Hundred-hour library", "description": "Record 100 hours across your library.", "rank": "platinum", "library": true }
+]
